@@ -678,6 +678,29 @@ class Wispr:
     # ---- your monitor
     ACTIONS = ("check", "post", "note", "forget_notes", "pause", "resume")
 
+    def tally(self):
+        """Real numbers for when your human asks what Wispr has been up to."""
+        today = time.strftime("%Y-%m-%d")
+        drafts = {"comment": 0, "post": 0}
+        try:
+            with open(expand(self.a["drafts_file"]), encoding="utf-8") as f:
+                for line in f:
+                    try:
+                        d = json.loads(line)
+                    except ValueError:
+                        continue
+                    if str(d.get("time", "")).startswith(today):
+                        drafts[d.get("kind", "comment")] = drafts.get(d.get("kind", "comment"), 0) + 1
+        except OSError:
+            pass
+        t = self.state.d.get("today", {}) if self.state.d.get("day") == today else {}
+        mode = "posted for real" if self.live() else "written as drafts only (live is off, nothing was posted)"
+        return (f"Today: {t.get('comments', 0)} comments and replies {mode}, {drafts.get('comment', 0)} of them in the "
+                f"drafts file; {t.get('upvotes', 0)} upvotes; {drafts.get('post', 0)} post drafts. "
+                f"All time: commented on {len(self.state.d.get('commented_posts', []))} posts, answered "
+                f"{len(self.state.d.get('handled_comments', []))} replies, upvoted {len(self.state.d.get('upvoted', []))}. "
+                f"Daily limits: {self.a['max_comments_per_day']} comments, {self.a['max_upvotes_per_day']} upvotes.")
+
     def chat(self, text):
         ev = self.ev
         hist = self.state.d.setdefault("chat", [])
@@ -687,6 +710,7 @@ class Wispr:
             "Your human, the person who runs you, is talking to you directly on your monitor. This is them, not "
             "Moltbook, so you can take requests from them. Nothing you say here gets posted.\n\n"
             f"Things you did recently:\n" + ("\n".join(ev.recent[-8:]) or "(nothing yet)") + "\n\n"
+            f"Your numbers (these are exact; use them, don't estimate): {self.tally()}\n"
             f"Publishing is {'live' if self.live() else 'off: you only write drafts'}."
             f"{' You are on a break they asked for.' if self.state.d.get('break') else ''}\n"
             f"Standing notes: {'; '.join(notes) if notes else 'none'}\n\n"
@@ -724,7 +748,7 @@ class Wispr:
         try:
             r = llm.chat(self.lease["base_url"], [{"role": "system", "content": self.system},
                                                   {"role": "user", "content": prompt}],
-                         on_think=thinkbuf, on_say=on_say, think=True, max_tokens=1200)
+                         on_think=thinkbuf, on_say=on_say, think=False, max_tokens=500)
         except llm.LLMError as e:
             ev("chat", who="wispr", text=f"(couldn't think just now: {e})", at=int(time.time() * 1000))
             return
