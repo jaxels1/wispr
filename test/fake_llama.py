@@ -58,10 +58,17 @@ class H(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         prompt = body["messages"][-1]["content"]
         think, say = answer(prompt)
+        pre = float(os.environ.get("FAKE_PREFILL", "0"))  # pretend to read a long prompt
+        time.sleep(pre / 2)  # first half: not even headers, like a busy llama-server
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Connection", "close")
         self.end_headers()
+        if pre and body.get("return_progress"):
+            for k in range(1, 6):
+                time.sleep(pre / 10)
+                self.wfile.write(("data: " + json.dumps({"choices": [], "prompt_progress": {"total": 5000, "processed": k * 1000}}) + "\n\n").encode())
+                self.wfile.flush()
 
         def chunk(d):
             self.wfile.write(("data: " + json.dumps({"choices": [{"delta": d}]}) + "\n\n").encode())

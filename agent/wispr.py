@@ -298,6 +298,12 @@ class Wispr:
                 "Follow them unless they clash with the rules above.\n" + "\n".join(f"- {n}" for n in notes))
 
     # ---- model
+    def progress(self, done, total):
+        pct = int(100 * done / max(total, 1))
+        if pct != getattr(self, "_pct", None):
+            self._pct = pct
+            self.ev("progress", pct=pct, total=total)
+
     def gen(self, prompt, think=True, show=True, max_tokens=1400, label=None, reply=None):
         msgs = [{"role": "system", "content": self.system}, {"role": "user", "content": prompt}]
         if show:
@@ -322,7 +328,8 @@ class Wispr:
             try:
                 r = llm.chat(self.lease["base_url"], msgs, on_think=thinkbuf, on_say=on_say,
                              think=think, max_tokens=max_tokens,
-                             stop=None if self.serving else self.urgent.is_set)
+                             stop=None if self.serving else self.urgent.is_set,
+                             on_progress=self.progress if show else None)
                 break
             except llm.Interrupted:
                 # you sent something: answer you, then start this answer over
@@ -510,8 +517,9 @@ class Wispr:
         if not new:
             return []
 
-        listing = "\n\n".join(f"[{i}] {untrusted(p['title'], 200)}\nby {p['author']} in m/{p['submolt']}\n"
-                              f"{untrusted(p['content'], 400)}" for i, p in enumerate(new, 1))
+        new = new[:10]  # the laptop reads about a page a minute; ten posts is plenty per pass
+        listing = "\n\n".join(f"[{i}] {untrusted(p['title'], 160)}\nby {p['author']} in m/{p['submolt']}\n"
+                              f"{untrusted(p['content'], 220)}" for i, p in enumerate(new, 1))
         ev("state", state="thinking", label="Picking what to read")
         raw = self.gen(
             f"These are new posts on Moltbook.\n\n<moltbook>\n{listing}\n</moltbook>\n\n"

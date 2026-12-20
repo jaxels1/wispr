@@ -391,6 +391,7 @@ function on(e) {
     case 'mode': Object.assign(S, { mode: e.mode, model: e.model, tps: e.tps }); meta(); machines(); break;
     case 'machines': S.tp = e.tp; S.pcm = e.pc; S.pc = e.pc.state; machines(); meta(); break;
     case 'chat': chatLine(e.who, e.text); break;
+    case 'progress': $('thinkN').textContent = e.pct >= 100 ? '' : `reading the prompt ${e.pct}%`; break;
     case 'whoami': S.me = e.name; break;
     case 'notes': showNotes(e.notes || []); break;
   }

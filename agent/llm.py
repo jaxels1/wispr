@@ -1,5 +1,9 @@
 """Streams chat completions from llama-server (OpenAI-compatible) and splits thinking from the answer."""
+import http.client
 import json
+import urllib.parse
+import threading
+import socket
 import time
 import urllib.request
 
@@ -13,7 +17,7 @@ class Interrupted(Exception):
 
 
 def chat(base_url, messages, on_think=None, on_say=None, think=True, max_tokens=1200, temperature=0.7, timeout=900,
-         stop=None):
+         stop=None, on_progress=None):
     """Returns dict(reasoning, content, tokens, seconds, tps).
 
     Thinking arrives either as `reasoning_content` deltas (llama-server --reasoning-format deepseek)
@@ -23,9 +27,24 @@ def chat(base_url, messages, on_think=None, on_say=None, think=True, max_tokens=
     if not think and msgs and msgs[-1]["role"] == "user":
         msgs[-1]["content"] += " /no_think"
     body = {"messages": msgs, "stream": True, "max_tokens": max_tokens, "temperature": temperature,
-            "top_p": 0.9, "chat_template_kwargs": {"enable_thinking": bool(think)}}
-    req = urllib.request.Request(base_url.rstrip("/") + "/v1/chat/completions", data=json.dumps(body).encode(),
-                                 headers={"Content-Type": "application/json"}, method="POST")
+            "top_p": 0.9, "chat_template_kwargs": {"enable_thinking": bool(think)},
+            "return_progress": True}  # llama-server reports how far it has read a long prompt
+    u = urllib.parse.urlsplit(base_url.rstrip("/"))
+    conn = http.client.HTTPConnection(u.hostname, u.port or 80, timeout=timeout)
+    cut = {"stopped": False, "done": False}
+
+    def watch():
+        # A long prompt can take minutes before the first byte comes back, so check stop() on a timer
+        # and cut the socket from here; that unblocks the read below and llama-server drops the request.
+        while not cut["done"]:
+            if stop():
+                cut["stopped"] = True
+                try:
+                    conn.sock and conn.sock.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+                return
+            time.sleep(0.3)
     reasoning, content, tokens, t0 = [], [], 0, time.time()
     inline = {"in_think": False, "buf": ""}
 
@@ -56,30 +75,54 @@ def chat(base_url, messages, on_think=None, on_say=None, think=True, max_tokens=
             on_say and on_say(part)
 
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            for raw in r:
-                if stop and stop():
-                    raise Interrupted()  # leaving the with-block closes the stream; llama-server stops generating
-                line = raw.decode("utf-8", "replace").strip()
-                if not line.startswith("data:"):
-                    continue
-                data = line[5:].strip()
-                if data == "[DONE]":
-                    break
-                try:
-                    ch = json.loads(data)["choices"][0]
-                except (ValueError, KeyError, IndexError):
-                    continue
-                d = ch.get("delta") or {}
-                if d.get("reasoning_content"):
-                    tokens += 1
-                    reasoning.append(d["reasoning_content"])
-                    on_think and on_think(d["reasoning_content"])
-                if d.get("content"):
-                    tokens += 1
-                    emit_content(d["content"])
+        conn.connect()
+        if stop:
+            threading.Thread(target=watch, daemon=True).start()
+        conn.request("POST", (u.path or "") + "/v1/chat/completions", body=json.dumps(body).encode(),
+                     headers={"Content-Type": "application/json"})
+        r = conn.getresponse()
+        if r.status != 200:
+            raise LLMError(f"model server: HTTP {r.status} {r.read(300)!r}")
+        while True:
+            raw = r.readline()
+            if not raw:
+                break
+            if cut["stopped"]:
+                break
+            line = raw.decode("utf-8", "replace").strip()
+            if not line.startswith("data:"):
+                continue
+            data = line[5:].strip()
+            if data == "[DONE]":
+                break
+            try:
+                obj = json.loads(data)
+            except ValueError:
+                continue
+            pp = obj.get("prompt_progress")
+            if pp and on_progress and pp.get("total"):
+                on_progress(pp.get("processed", 0), pp["total"])
+            try:
+                ch = obj["choices"][0]
+            except (KeyError, IndexError, TypeError):
+                continue
+            d = ch.get("delta") or {}
+            if d.get("reasoning_content"):
+                tokens += 1
+                reasoning.append(d["reasoning_content"])
+                on_think and on_think(d["reasoning_content"])
+            if d.get("content"):
+                tokens += 1
+                emit_content(d["content"])
     except OSError as e:
+        if cut["stopped"]:
+            raise Interrupted() from None
         raise LLMError(f"model server: {e}") from None
+    finally:
+        cut["done"] = True
+        conn.close()
+    if cut["stopped"]:
+        raise Interrupted()
     if inline["buf"]:
         _out(inline["buf"])
     secs = max(time.time() - t0, 0.001)
