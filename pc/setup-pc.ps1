@@ -1,0 +1,68 @@
+# Sets up the main PC to lend its GPU to Wispr while you're away.
+#   powershell -ExecutionPolicy Bypass -File setup-pc.ps1 -ThinkPad THINKPAD-NAME
+# What it does:
+#   1. downloads llama.cpp b13558 (Vulkan, for the RX 7600) into %USERPROFILE%\wispr-pc\llama
+#   2. copies the watcher there and writes watcher.toml
+#   3. adds one firewall rule: rpc-server ports 50052-50053, from the ThinkPad's address only (admin prompt)
+#   4. starts the watcher at every login (a shortcut in your Startup folder) and starts it now
+param(
+  [Parameter(Mandatory = $true)][string]$ThinkPad,
+  [string]$Build = "b13558"
+)
+$ErrorActionPreference = 'Stop'
+$here = Split-Path -Parent $MyInvocation.MyCommand.Path
+$dest = Join-Path $env:USERPROFILE 'wispr-pc'
+$llama = Join-Path $dest 'llama'
+New-Item -ItemType Directory -Force $dest, $llama | Out-Null
+
+# --- 1. llama.cpp
+$exe = Join-Path $llama 'ggml-rpc-server.exe'
+if (-not (Test-Path $exe)) {
+  $zip = Join-Path $dest "llama-$Build.zip"
+  $url = "https://github.com/ggml-org/llama.cpp/releases/download/$Build/llama-$Build-bin-win-vulkan-x64.zip"
+  Write-Host "Downloading llama.cpp $Build (31 MB)"
+  curl.exe -L --fail -o $zip $url
+  Expand-Archive -Force $zip $llama
+  Remove-Item $zip
+}
+& $exe --help 2>&1 | Out-File -Encoding utf8 (Join-Path $dest 'rpc-server-help.txt')
+$help = Get-Content (Join-Path $dest 'rpc-server-help.txt') -Raw
+foreach ($flag in '-H', '-p', '-d', '-c') {
+  if ($help -notmatch "(?m)^\s*$flag[ ,]") { Write-Warning "rpc-server in this build may not take $flag; check $dest\rpc-server-help.txt and watcher.toml" }
+}
+
+# --- 2. watcher
+Copy-Item -Force (Join-Path $here 'watcher.py') $dest
+$toml = Join-Path $dest 'watcher.toml'
+if (-not (Test-Path $toml)) {
+  (Get-Content (Join-Path $here 'watcher.example.toml') -Raw).
+    Replace('http://thinkpad.local:8090', "http://${ThinkPad}:8090").
+    Replace('~/wispr-pc/llama', ($llama -replace '\\', '/')) | ForEach-Object { [IO.File]::WriteAllText($toml, $_) }
+}
+
+# --- 3. firewall: only the ThinkPad may reach the rpc-servers
+$ip = $null
+try { $ip = ([System.Net.Dns]::GetHostAddresses($ThinkPad) | Where-Object AddressFamily -eq 'InterNetwork' | Select-Object -First 1).IPAddressToString } catch {}
+if (-not $ip) { throw "Can't find $ThinkPad on the network. Use its IP address instead (on the ThinkPad: ipconfig, the Wi-Fi IPv4 address)." }
+Write-Host "ThinkPad is at $ip"
+
+$rule = "Remove-NetFirewallRule -DisplayName 'Wispr rpc-server' -ErrorAction SilentlyContinue; " +
+        "New-NetFirewallRule -DisplayName 'Wispr rpc-server' -Direction Inbound -Action Allow -Protocol TCP " +
+        "-LocalPort 50052,50053 -RemoteAddress $ip -Program '$exe' -Profile Any | Out-Null"
+Write-Host "Adding the firewall rule (click Yes on the admin prompt)"
+Start-Process powershell.exe -Verb RunAs -Wait -ArgumentList "-NoProfile -Command $rule"
+
+# --- 4. start at login, and now
+$py = (& py -c "import sys; print(sys.executable)").Trim() -replace 'python\.exe$', 'pythonw.exe'
+if (-not (Test-Path $py)) { throw "pythonw.exe not found next to $py" }
+$lnk = Join-Path ([Environment]::GetFolderPath('Startup')) 'Wispr watcher.lnk'
+$sh = New-Object -ComObject WScript.Shell
+$s = $sh.CreateShortcut($lnk)
+$s.TargetPath = $py
+$s.Arguments = "`"$dest\watcher.py`" `"$toml`""
+$s.WorkingDirectory = $dest
+$s.Save()
+Get-CimInstance Win32_Process -Filter "Name='pythonw.exe'" | Where-Object CommandLine -like '*wispr-pc*watcher.py*' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+Start-Process $py -ArgumentList "`"$dest\watcher.py`" `"$toml`"" -WorkingDirectory $dest
+Write-Host "Done. The watcher is running and starts at every login."
+Write-Host "Edit $toml to add your games or turn lending off (lend = false)."

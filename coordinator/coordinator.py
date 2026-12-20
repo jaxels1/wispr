@@ -1,0 +1,513 @@
+#!/usr/bin/env python3
+"""Wispr coordinator. Runs on the ThinkPad. Standard library only.
+
+- Runs llama-server in one of two modes:
+    solo: the small MoE on the ThinkPad alone
+    big:  the big MoE split between the ThinkPad and the main PC's rpc-servers
+  The agent asks for a model with POST /lease; the coordinator picks the mode then. Big mode
+  only when the PC watcher says the PC is idle and its rpc-servers answer.
+- Serves the monitor page on / and streams events to it on /events (server-sent events).
+- Takes events from the agent on POST /emit (local only) and PC status on POST /pc (from the PC only).
+"""
+import argparse
+import json
+import os
+import shlex
+import socket
+import subprocess
+import sys
+import threading
+import time
+import tomllib
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def expand(p):
+    return os.path.expanduser(os.path.expandvars(p))
+
+
+# ---------------------------------------------------------------- event hub
+class Hub:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.clients = []
+        self.snap = {"mode": None, "machines": None, "state": None, "whoami": None, "notes": None}
+        self.chat = []         # last messages between you and Wispr
+        self.actions = []      # last few, oldest first
+        self.writing = []      # begin + think/say since the last begin
+
+    def publish(self, e):
+        t = e.get("t")
+        with self.lock:
+            if t in self.snap:
+                self.snap[t] = e
+            elif t == "chat":
+                self.chat = (self.chat + [e])[-30:]
+            elif t == "action":
+                self.actions = (self.actions + [e])[-8:]
+            elif t == "begin":
+                self.writing = [e]
+            elif t in ("think", "say"):
+                self.writing = (self.writing + [e])[-1500:]
+            data = ("data: " + json.dumps(e) + "\n\n").encode()
+            for q in list(self.clients):
+                q.append(data)
+
+    def replay(self):
+        with self.lock:
+            evs = [self.snap["mode"], self.snap["machines"], self.snap["whoami"], self.snap["notes"], *self.actions,
+                   *self.chat, self.snap["state"], *self.writing]
+            return [("data: " + json.dumps(e) + "\n\n").encode() for e in evs if e]
+
+
+# ---------------------------------------------------------------- inbox (monitor -> agent)
+class Inbox:
+    def __init__(self):
+        self.cv = threading.Condition()
+        self.items = []
+
+    def put(self, item):
+        with self.cv:
+            self.items.append(item)
+            del self.items[:-20]
+            self.cv.notify_all()
+
+    def take(self, wait):
+        with self.cv:
+            if not self.items:
+                self.cv.wait(timeout=wait)
+            out, self.items = self.items, []
+            return out
+
+
+# ---------------------------------------------------------------- read-only Moltbook for the monitor's feed view
+class Reader:
+    """Reads Moltbook for the monitor with Wispr's key. GET only; anything that writes goes through the agent."""
+
+    def __init__(self, cfg):
+        self.cfg, self.mb, self.cache = cfg, None, {}
+
+    def client(self):
+        if self.mb is None:
+            sys.path.insert(0, os.path.join(HERE, "..", "agent"))
+            from moltbook import Moltbook
+            m = self.cfg.get("moltbook", {})
+            with open(expand(m.get("key_file", "~/wispr/data/moltbook.key")), encoding="utf-8-sig") as f:
+                key = f.read().strip()
+            self.mb = Moltbook(key, m.get("base", "https://www.moltbook.com/api/v1"),
+                               allow_other_base=m.get("allow_test_base", False))
+        return self.mb
+
+    def get(self, what, arg=None):
+        k = (what, arg)
+        hit = self.cache.get(k)
+        if hit and time.time() - hit[0] < 30:
+            return hit[1]
+        mb = self.client()
+        if what == "feed":
+            r = mb.feed(sort=arg if arg in ("new", "hot", "top") else "new", limit=25)
+        elif what == "post":
+            r = mb.post(arg)
+        elif what == "comments":
+            r = mb.comments(arg, sort="best", limit=40)
+        else:
+            raise ValueError(what)
+        self.cache[k] = (time.time(), r)
+        if len(self.cache) > 200:
+            self.cache.clear()
+        return r
+
+
+# ---------------------------------------------------------------- model runner
+class Runner:
+    def __init__(self, cfg, hub):
+        self.cfg, self.hub = cfg, hub
+        self.proc, self.mode = None, None
+        self.lock = threading.Lock()
+        self.leases = 0
+        self.big_blocked_until = 0
+        self.tps = 0
+        self.pc = {"state": "off", "note": "not heard from yet", "gpu": 0, "ram": 0, "at": 0}
+        self.loading = None
+
+    # ---- PC status
+    def pc_status(self):
+        if time.time() - self.pc["at"] > 30:
+            return {"state": "off", "note": "off or asleep", "gpu": 0, "ram": 0}
+        return self.pc
+
+    def big_possible(self):
+        b = self.cfg.get("big", {})
+        if not b.get("enabled") or not os.path.exists(expand(b.get("model", ""))):
+            return False, "big model not set up"
+        if time.time() < self.big_blocked_until:
+            return False, "big mode failed recently"
+        pc = self.pc_status()
+        if pc["state"] != "idle" or not pc.get("lending"):
+            return False, f"PC {pc['note']}"
+        host = self.cfg["pc"]["host"]
+        for port in b.get("rpc_ports", [50052]):
+            try:
+                socket.create_connection((host, port), timeout=3).close()
+            except OSError:
+                return False, f"PC rpc-server on {port} not answering"
+        return True, "PC idle"
+
+    # ---- llama-server
+    def command(self, mode):
+        L, m = self.cfg["llama"], self.cfg[mode]
+        server = [sys.executable, expand(L["server"])] if L["server"].endswith(".py") else [expand(L["server"])]  # .py: test stand-in
+        cmd = [*server, "-m", expand(m["model"]), "--host", "127.0.0.1", "--port", str(L.get("port", 8080)),
+               "-c", str(m.get("ctx", L.get("ctx", 16384))), "-t", str(L.get("threads", 10)), "--jinja",
+               "--reasoning-format", "deepseek"]
+        if mode == "big":
+            host = self.cfg["pc"]["host"]
+            cmd += ["--rpc", ",".join(f"{host}:{p}" for p in m.get("rpc_ports", [50052]))]
+            cmd += ["-ngl", str(m.get("gpu_layers", 22))]
+            if m.get("tensor_split"):
+                cmd += ["--tensor-split", str(m["tensor_split"])]
+        cmd += shlex.split(L.get("extra_args", "")) + shlex.split(m.get("extra_args", ""))
+        return cmd
+
+    def healthy(self):
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{self.cfg['llama'].get('port', 8080)}/health", timeout=3) as r:
+                return r.status == 200
+        except OSError:
+            return False
+
+    def stop(self):
+        if self.proc and self.proc.poll() is None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(20)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                self.proc.wait()
+        self.proc, self.mode = None, None
+
+    def start(self, mode):
+        self.stop()
+        log_path = expand(self.cfg["llama"].get("log", "~/wispr/logs/llama.log"))
+        os.makedirs(os.path.dirname(log_path), exist_ok=True)
+        log = open(log_path, "ab")
+        log.write(f"\n==== {time.ctime()} starting {mode}\n".encode())
+        cmd = self.command(mode)
+        log.write((" ".join(shlex.quote(c) for c in cmd) + "\n").encode())
+        log.flush()
+        self.loading = mode
+        self.announce(mode)
+        env = dict(os.environ)
+        libdir = os.path.dirname(expand(self.cfg["llama"]["server"]))  # llama.cpp release builds keep their .so files next to the binary
+        env["LD_LIBRARY_PATH"] = libdir + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
+        self.proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env)
+        self.mode = mode
+        deadline = time.time() + self.cfg[mode].get("load_timeout_s", 1800 if mode == "big" else 600)
+        while time.time() < deadline:
+            if self.proc.poll() is not None:
+                break
+            if self.healthy():
+                self.loading = None
+                self.announce(mode)
+                return True
+            time.sleep(2)
+        self.loading = None
+        self.stop()
+        return False
+
+    def announce(self, mode):
+        name = self.cfg[mode].get("name", mode)
+        if self.loading:
+            name += " (loading)"
+        self.hub.publish({"t": "mode", "mode": mode, "model": name, "tps": self.tps})
+
+    def ensure(self, failed=False):
+        """Make sure a model is up. Returns the lease answer."""
+        with self.lock:
+            if failed and self.mode == "big":
+                self.big_blocked_until = time.time() + 15 * 60
+                self.stop()
+            ok, why = self.big_possible()
+            want = "big" if ok else "solo"
+            running = self.proc and self.proc.poll() is None and self.healthy()
+            if not (running and self.mode == want):
+                print(time.strftime("%H:%M:%S"), f"loading {want} mode ({why})", flush=True)
+                if not self.start(want):
+                    if want == "big":
+                        self.big_blocked_until = time.time() + 15 * 60
+                        want = "solo"
+                        if not self.start("solo"):
+                            raise RuntimeError("solo model failed to start; see llama.log")
+                    else:
+                        raise RuntimeError("solo model failed to start; see llama.log")
+            self.leases += 1
+            return {"base_url": f"http://127.0.0.1:{self.cfg['llama'].get('port', 8080)}", "mode": self.mode,
+                    "model": self.cfg[self.mode].get("name", self.mode)}
+
+    def release(self):
+        with self.lock:
+            self.leases = max(0, self.leases - 1)
+
+    def watch(self):
+        """When the PC is taken back while big mode is loaded and nobody's using the model, drop to solo."""
+        while True:
+            time.sleep(5)
+            if self.mode == "big" and not self.leases and not self.loading:
+                ok, why = self.big_possible()
+                if not ok:
+                    with self.lock:
+                        if self.mode == "big" and not self.leases:
+                            print(time.strftime("%H:%M:%S"), f"leaving big mode ({why})", flush=True)
+                            self.start("solo")
+
+
+# ---------------------------------------------------------------- machine stats
+class Stats:
+    """ThinkPad CPU % and RAM in use. Windows (ctypes) or Linux (/proc)."""
+
+    def __init__(self):
+        self.prev = None
+
+    def _times(self):
+        if os.name == "nt":
+            import ctypes
+            ft = [ctypes.c_ulonglong() for _ in range(3)]  # idle, kernel (includes idle), user
+            ctypes.windll.kernel32.GetSystemTimes(*[ctypes.byref(x) for x in ft])
+            idle, kern, user = (x.value for x in ft)
+            return idle, kern + user
+        with open("/proc/stat") as f:
+            v = [int(x) for x in f.readline().split()[1:]]
+        return v[3] + v[4], sum(v)
+
+    def cpu(self):
+        try:
+            idle, total = self._times()
+        except (OSError, AttributeError, ValueError):
+            return 0
+        if not self.prev:
+            self.prev = (idle, total)
+            return 0
+        di, dt = idle - self.prev[0], total - self.prev[1]
+        self.prev = (idle, total)
+        return max(0, min(100, round(100 * (1 - di / dt)))) if dt else 0
+
+    @staticmethod
+    def ram_gb():
+        try:
+            if os.name == "nt":
+                import ctypes
+
+                class MS(ctypes.Structure):
+                    _fields_ = [("len", ctypes.c_ulong), ("load", ctypes.c_ulong), ("total", ctypes.c_ulonglong),
+                                ("avail", ctypes.c_ulonglong), ("pt", ctypes.c_ulonglong), ("pa", ctypes.c_ulonglong),
+                                ("vt", ctypes.c_ulonglong), ("va", ctypes.c_ulonglong), ("ve", ctypes.c_ulonglong)]
+                m = MS(len=ctypes.sizeof(MS))
+                ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+                return round((m.total - m.avail) / 2**30, 1)
+            m = {}
+            with open("/proc/meminfo") as f:
+                for line in f:
+                    k, v = line.split(":")
+                    m[k] = int(v.split()[0])
+            return round((m["MemTotal"] - m["MemAvailable"]) / 1048576, 1)
+        except (OSError, KeyError, ValueError, AttributeError):
+            return 0.0
+
+
+def machines_loop(hub, runner):
+    st = Stats()
+    while True:
+        tp_note = ("loading " + runner.loading + " mode") if runner.loading else ("working" if runner.leases else "waiting")
+        pc = runner.pc_status()
+        hub.publish({"t": "machines", "tp": {"cpu": st.cpu(), "ram": st.ram_gb(), "note": tp_note},
+                     "pc": {"state": pc["state"], "note": pc["note"], "gpu": pc.get("gpu", 0), "ram": pc.get("ram", 0)}})
+        time.sleep(2)
+
+
+# ---------------------------------------------------------------- http
+def make_handler(cfg, hub, runner, inbox, reader):
+    monitor = os.path.join(HERE, "..", "monitor", "index.html")
+    pc_ips = {"t": 0, "ips": set()}
+
+    def from_pc(ip):
+        if time.time() - pc_ips["t"] > 60:
+            try:
+                pc_ips["ips"] = {a[4][0] for a in socket.getaddrinfo(cfg["pc"]["host"], None)}
+            except OSError:
+                pc_ips["ips"] = set()
+            pc_ips["t"] = time.time()
+        return ip in pc_ips["ips"] or ip in cfg["pc"].get("extra_ips", [])
+
+    class H(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, *a):
+            pass
+
+        def _json(self, code, obj):
+            b = json.dumps(obj).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(b)))
+            self.end_headers()
+            self.wfile.write(b)
+
+        def _body(self):
+            n = int(self.headers.get("Content-Length") or 0)
+            if n > 2_000_000:
+                raise ValueError("too big")
+            return json.loads(self.rfile.read(n) or b"{}")
+
+        def do_GET(self):
+            path = self.path.split("?")[0]
+            if path in ("/", "/index.html"):
+                with open(monitor, "rb") as f:
+                    b = f.read()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(b)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(b)
+            elif path == "/events":
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Connection", "keep-alive")
+                self.end_headers()
+                q = hub.replay()
+                with hub.lock:
+                    hub.clients.append(q)
+                try:
+                    last = time.time()
+                    while True:
+                        if q:
+                            chunk = b"".join(q[:200])
+                            del q[:200]
+                            self.wfile.write(chunk)
+                            self.wfile.flush()
+                            last = time.time()
+                        elif time.time() - last > 15:
+                            self.wfile.write(b": ping\n\n")
+                            self.wfile.flush()
+                            last = time.time()
+                        else:
+                            time.sleep(0.05)
+                except OSError:
+                    pass
+                finally:
+                    with hub.lock:
+                        if q in hub.clients:
+                            hub.clients.remove(q)
+            elif path == "/inbox" and self._local():
+                q = dict(x.split("=", 1) for x in (self.path.split("?", 1) + [""])[1].split("&") if "=" in x)
+                self._json(200, {"items": inbox.take(min(float(q.get("wait", 20)), 25))})
+            elif path.startswith("/mb/") and self._local():
+                q = dict(x.split("=", 1) for x in (self.path.split("?", 1) + [""])[1].split("&") if "=" in x)
+                try:
+                    self._json(200, reader.get(path[4:], q.get("id") or q.get("sort")))
+                except Exception as e:  # noqa: BLE001 - report any failure to the page
+                    self._json(502, {"error": str(e)[:200]})
+            elif path == "/health":
+                self._json(200, {"mode": runner.mode, "loading": runner.loading, "leases": runner.leases,
+                                 "pc": runner.pc_status()})
+            else:
+                self._json(404, {"error": "not found"})
+
+        def _local(self):
+            return self.client_address[0] in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
+
+        def do_POST(self):
+            path, ip = self.path.split("?")[0], self.client_address[0]
+            local = self._local()
+            try:
+                body = self._body()
+            except ValueError:
+                return self._json(400, {"error": "bad json"})
+            if path == "/emit" and local:
+                for e in body if isinstance(body, list) else [body]:
+                    if not isinstance(e, dict):
+                        continue
+                    if e.get("t") == "tps":
+                        runner.tps = e.get("tps", 0)
+                        if runner.mode:
+                            runner.announce(runner.mode)
+                    elif e.get("t") == "mode":
+                        continue  # the coordinator owns mode events
+                    else:
+                        hub.publish(e)
+                self._json(200, {"ok": True})
+            elif path == "/lease" and local:
+                try:
+                    self._json(200, runner.ensure(failed=bool(body.get("failed"))))
+                except RuntimeError as e:
+                    self._json(503, {"error": str(e)})
+            elif path == "/chat" and local:  # only from the ThinkPad's own screen
+                text = str(body.get("text", "")).strip()[:1000]
+                if text:
+                    hub.publish({"t": "chat", "who": "you", "text": text, "at": int(time.time() * 1000)})
+                    inbox.put({"kind": "chat", "text": text})
+                self._json(200, {"ok": True})
+            elif path == "/do" and local:     # buttons in the feed view
+                kind, pid = body.get("kind"), str(body.get("post_id", ""))[:80]
+                if kind in ("reply", "upvote", "check", "forget_notes") and (pid or kind in ("check", "forget_notes")):
+                    inbox.put({"kind": kind, "post_id": pid, "title": str(body.get("title", ""))[:200]})
+                    self._json(200, {"ok": True})
+                else:
+                    self._json(400, {"error": "unknown request"})
+            elif path == "/release" and local:
+                runner.release()
+                self._json(200, {"ok": True})
+            elif path == "/pc" and (from_pc(ip) or local):
+                s = {k: body.get(k) for k in ("state", "note", "gpu", "ram", "lending")}
+                s["state"] = s["state"] if s["state"] in ("idle", "busy", "gaming") else "busy"
+                s["note"] = str(s["note"] or s["state"])[:60]
+                s["gpu"], s["ram"] = float(s["gpu"] or 0), float(s["ram"] or 0)
+                s["at"] = time.time()
+                runner.pc = s
+                self._json(200, {"ok": True, "mode": runner.mode})
+            else:
+                self._json(403, {"error": "not allowed"})
+
+    return H
+
+
+def log_to_file(name):
+    """Under pythonw (no console) print() would fail; write to a log file instead."""
+    if sys.stdout is None or os.environ.get("WISPR_LOG"):
+        d = os.path.join(os.path.expanduser("~"), "wispr", "logs")
+        os.makedirs(d, exist_ok=True)
+        sys.stdout = sys.stderr = open(os.path.join(d, name + ".log"), "a", buffering=1, encoding="utf-8")
+
+
+def main():
+    log_to_file("coordinator")
+    ap = argparse.ArgumentParser(description="Wispr coordinator")
+    ap.add_argument("--config", default=os.path.join(HERE, "..", "config.toml"))
+    ap.add_argument("--preload", action="store_true", help="load the solo model at start")
+    args = ap.parse_args()
+    with open(args.config, encoding="utf-8-sig") as f:  # tolerate the BOM Windows PowerShell adds
+        cfg = tomllib.loads(f.read())
+    c = cfg.setdefault("coordinator", {})
+    hub = Hub()
+    runner = Runner(cfg, hub)
+    inbox, reader = Inbox(), Reader(cfg)
+    threading.Thread(target=machines_loop, args=(hub, runner), daemon=True).start()
+    threading.Thread(target=runner.watch, daemon=True).start()
+    if args.preload:
+        threading.Thread(target=lambda: (runner.ensure(), runner.release()), daemon=True).start()
+    host, port = c.get("host", "0.0.0.0"), int(c.get("port", 8090))
+    srv = ThreadingHTTPServer((host, port), make_handler(cfg, hub, runner, inbox, reader))
+    srv.daemon_threads = True
+    print(f"coordinator on http://{host}:{port}", flush=True)
+    try:
+        srv.serve_forever()
+    finally:
+        runner.stop()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

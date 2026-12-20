@@ -1,0 +1,71 @@
+# Updates Wispr on the ThinkPad: new code in, your config, API key, drafts and notes untouched.
+#   From the stick:  powershell -ExecutionPolicy Bypass -File D:\wispr\thinkpad\update-thinkpad.ps1
+#   From GitHub:     the "Update Wispr" shortcut on the desktop (or add -FromGitHub)
+param([switch]$FromGitHub, [switch]$Force, [string]$Repo = 'jaxels1/wispr', [string]$Branch = 'main')
+$ErrorActionPreference = 'Stop'
+$W = Join-Path $env:USERPROFILE 'wispr'
+if (-not (Test-Path "$W\config.toml")) { throw "Wispr isn't installed here yet; run install-thinkpad.ps1 instead." }
+$src = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+if (-not (Test-Path "$src\agent\wispr.py") -or -not (Test-Path "$src\thinkpad")) { $FromGitHub = $true }
+
+$version = $null; $tmp = $null
+if ($FromGitHub) {
+  Write-Host "Checking GitHub ($Repo)"
+  $sha = (& curl.exe -fsSL -H "Accept: application/vnd.github.sha" "https://api.github.com/repos/$Repo/commits/$Branch")
+  if ($LASTEXITCODE -ne 0 -or -not $sha) { throw "Couldn't reach GitHub. Is the ThinkPad online?" }
+  $sha = ($sha | Out-String).Trim()
+  $version = $sha.Substring(0, 7)
+  $have = if (Test-Path "$W\data\version.txt") { (Get-Content "$W\data\version.txt" -Raw).Trim() } else { '' }
+  if ($have -eq $version -and -not $Force) { Write-Host "Already up to date ($version)."; Start-Sleep 3; return }
+  $tmp = Join-Path $env:TEMP ("wispr-update-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+  New-Item -ItemType Directory $tmp | Out-Null
+  & curl.exe -fsSL -o "$tmp\wispr.zip" "https://codeload.github.com/$Repo/zip/$sha"
+  if ($LASTEXITCODE -ne 0) { throw "Download failed." }
+  Expand-Archive "$tmp\wispr.zip" "$tmp\x"
+  $src = (Get-ChildItem "$tmp\x" -Directory | Select-Object -First 1).FullName
+  if (-not (Test-Path "$src\agent\wispr.py")) { throw "The download doesn't look like Wispr; nothing changed." }
+  Write-Host "  new version $version (you had $(if ($have) { $have } else { 'an older copy' }))"
+}
+
+Write-Host "Stopping Wispr"
+Get-CimInstance Win32_Process -Filter "Name='pythonw.exe' OR Name='python.exe'" | Where-Object CommandLine -like '*\wispr\*' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+Get-Process llama-server -ErrorAction SilentlyContinue | Where-Object Path -like "$W\*" | Stop-Process -Force
+Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object CommandLine -like '*127.0.0.1:8090*' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+
+Write-Host "Copying the new version"
+foreach ($d in 'agent', 'coordinator', 'monitor') {
+  $keep = if ($d -eq 'agent' -and (Test-Path "$W\agent\personality.md")) { [IO.File]::ReadAllText("$W\agent\personality.md") } else { $null }
+  $edited = $keep -and (Test-Path "$W\data\personality.default.md") -and $keep -ne [IO.File]::ReadAllText("$W\data\personality.default.md")
+  Copy-Item -Recurse -Force (Join-Path $src $d) $W
+  if ($edited) {
+    # you edited the personality: keep yours, save the new default next to it
+    Copy-Item "$src\agent\personality.md" "$W\agent\personality.new.md" -Force
+    [IO.File]::WriteAllText("$W\agent\personality.md", $keep)
+    Write-Host "  kept your edited personality.md; the new default is in personality.new.md"
+  }
+}
+New-Item -ItemType Directory -Force "$W\data" | Out-Null
+Copy-Item "$src\agent\personality.md" "$W\data\personality.default.md" -Force
+Get-ChildItem $W -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
+
+# keep a copy of this script and a desktop shortcut, so next time is one double-click
+Copy-Item "$src\thinkpad\update-thinkpad.ps1" "$W\update.ps1" -Force
+$lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Update Wispr.lnk'
+$s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
+$s.TargetPath = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+$s.Arguments = "-ExecutionPolicy Bypass -File `"$W\update.ps1`" -FromGitHub"
+$s.WorkingDirectory = $W; $s.Save()
+if ($version) { [IO.File]::WriteAllText("$W\data\version.txt", $version) }
+if ($tmp) { Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue }
+
+# config.toml written by older installers may start with a byte-order mark; strip it
+$c = "$W\config.toml"; [IO.File]::WriteAllText($c, [IO.File]::ReadAllText($c))
+
+Write-Host "Starting Wispr"
+$pyw = (& py -c "import sys; print(sys.executable)").Trim() -replace 'python\.exe$', 'pythonw.exe'
+Start-Process $pyw -ArgumentList "`"$W\coordinator\coordinator.py`" --config `"$c`" --preload" -WorkingDirectory $W
+Start-Process $pyw -ArgumentList "`"$W\agent\wispr.py`" --config `"$c`"" -WorkingDirectory $W
+Start-Sleep 3
+$edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+if (Test-Path $edge) { Start-Process $edge -ArgumentList "--kiosk http://127.0.0.1:8090 --edge-kiosk-type=fullscreen --no-first-run --user-data-dir=`"$W\data\browser`"" }
+Write-Host "Done."

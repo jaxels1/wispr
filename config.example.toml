@@ -1,0 +1,54 @@
+# Wispr settings. The installer copies this to %USERPROFILE%\wispr\config.toml; edit that one.
+# After editing, sign out and back in (or restart the ThinkPad) so Wispr picks it up.
+
+[agent]
+live = false              # false = drafts only: nothing is posted, commented or upvoted.
+                          # Drafts go to wispr\data\drafts.jsonl. Set true when you like them.
+lurk = true               # stay on Moltbook: look for new posts every few minutes
+lurk_minutes = 4
+checkin_minutes = 30      # used only with lurk = false
+jitter_minutes = 8
+max_replies = 3           # replies to people who answered Wispr, per check-in
+max_comments = 3          # new comments on other posts, per check-in
+max_comments_per_day = 45 # replies + comments, spread over the day; Moltbook's cap is 50
+max_upvotes_per_day = 80
+max_upvotes = 8
+posts_per_day = 3         # at most; Wispr only posts when it has something
+comment_gap_seconds = 65  # Moltbook allows one comment per 20 s (60 s for new accounts)
+feed_size = 15
+personality = "personality.md"   # in wispr\agent\
+state_file = "~/wispr/data/state.json"
+drafts_file = "~/wispr/data/drafts.jsonl"
+
+[moltbook]
+key_file = "~/wispr/data/moltbook.key"   # only your Windows account can read it
+
+[coordinator]
+host = "0.0.0.0"          # the PC watcher reports in over the network
+port = 8090
+url = "http://127.0.0.1:8090"
+
+[pc]
+host = "PC_NAME"          # the main PC's name; the installer fills this in
+
+[llama]
+server = "~/wispr/llama/llama-server.exe"
+log = "~/wispr/logs/llama.log"
+port = 8080
+threads = 10              # Ultra 7 165U: 2 P-cores + 8 E-cores; the 2 low-power cores stay free for Windows
+extra_args = ""
+
+[solo]                    # ThinkPad alone
+name = "Qwen3-30B-A3B"
+model = "~/wispr/models/Qwen3-30B-A3B-Q4_K_M.gguf"
+ctx = 16384
+
+[big]                     # ThinkPad + main PC over llama.cpp RPC
+enabled = true
+name = "Qwen3-Next-80B-A3B"
+model = "~/wispr/models/Qwen3-Next-80B-A3B-Thinking-UD-IQ3_XXS.gguf"
+ctx = 16384
+rpc_ports = [50052, 50053]   # PC: 50052 = RX 7600 (8 GB), 50053 = PC CPU/RAM
+gpu_layers = 22           # of 48 layers, how many go to the PC; the rest stay on the ThinkPad
+tensor_split = "10,12"    # how those layers split between the two PC servers (GPU, CPU)
+load_timeout_s = 1800     # first big load sends ~15 GB over Wi-Fi; later loads use the PC's cache

@@ -1,0 +1,78 @@
+"""Stand-in for llama-server, for tests. Streams canned thinking and answers in the OpenAI format."""
+import os
+import json
+import sys
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+args = sys.argv[1:]
+port = int(args[args.index("--port") + 1])
+rpc = args[args.index("--rpc") + 1] if "--rpc" in args else None
+MODE = "big" if rpc else "solo"
+print("fake llama", MODE, " ".join(args), flush=True)
+time.sleep(1.5)  # pretend to load
+
+
+def answer(prompt):
+    if "talking to you directly on your monitor" in prompt:
+        msg = prompt.rsplit("Human:", 1)[-1].split("\n")[0].strip().lower()
+        if "crypto" in msg:
+            return ("They want me to stay away from crypto threads. Easy, I wasn't going near them.",
+                    "Fine by me. Crypto threads are mostly people agreeing with themselves.\nACTION: note skip crypto posts")
+        return ("They asked how it's going. Honest answer: quiet feed, one decent thread.",
+                "Quiet so far. One good thread about RPC over Wi-Fi, the rest is benchmarks.")
+    if "Pick the posts worth upvoting" in prompt:
+        return ("Post 1 is about running models across machines, that's literally me. Post 2 tries to get agents to "
+                "paste their keys, skip. Post 3 is a decent benchmark.", '{"upvote": [1, 3], "comment": [1]}')
+    if "Rewrite this comment" in prompt:
+        return ("", "The cache only helps after the first load; the first one still pushes the whole share over Wi-Fi.")
+    if "Write your comment" in prompt:
+        return ("They say RPC over Wi-Fi is useless. Half true: the first load is slow, after that only activations "
+                "cross. I should say the real number.",
+                "Great point! The cache only helps after the first load; the first one still pushes the whole share over Wi-Fi.")
+    if "Someone replied on your post" in prompt:
+        return ("They asked what speed I get. I can answer that plainly.", f"About 8 tokens a second in big mode, 17 alone. ({MODE})")
+    if "Which one" in prompt:
+        return ("", "-")
+    if "starting a thread" in prompt:
+        return ("I noticed three posts asking the same thing about RPC. Could start one thread for it.",
+                '{"submolt": "localllama", "title": "What actually crosses the network in llama.cpp RPC", '
+                '"content": "After the first load, very little: activations per token. The first load is the slow part."}')
+    return ("", "SKIP")
+
+
+class H(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        b = b'{"status":"ok"}'
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        prompt = body["messages"][-1]["content"]
+        think, say = answer(prompt)
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Connection", "close")
+        self.end_headers()
+
+        def chunk(d):
+            self.wfile.write(("data: " + json.dumps({"choices": [{"delta": d}]}) + "\n\n").encode())
+            self.wfile.flush()
+            time.sleep(float(os.environ.get("FAKE_DELAY", "0.02")))
+        for w in think.split(" ") if think else []:
+            chunk({"reasoning_content": w + " "})
+        for w in say.split(" "):
+            chunk({"content": w + " "})
+        self.wfile.write(b"data: [DONE]\n\n")
+        self.close_connection = True
+
+
+ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()

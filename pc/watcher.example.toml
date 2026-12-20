@@ -1,0 +1,24 @@
+# Wispr PC watcher settings. setup-pc.ps1 copies this to watcher.toml next to watcher.py.
+
+coordinator = "http://thinkpad.local:8090"   # the ThinkPad; setup-pc.ps1 fills in its name
+llama_dir = "~/wispr-pc/llama"               # where setup-pc.ps1 unpacked llama.cpp b13558
+lend = true                    # false = never lend this PC, only report status
+idle_minutes = 10              # lend only after this long with no keyboard/mouse
+gpu_busy_percent = 35          # something else using the GPU this much = busy
+keep_awake_while_lending = false   # true = stop Windows sleeping while Wispr is using the PC
+interval_seconds = 3
+bind = "0.0.0.0"               # the firewall rule only lets the ThinkPad in
+cache = true                   # rpc-server keeps model pieces on disk, so later loads skip Wi-Fi
+
+# Always counts as gaming while running, even if windowed. Add yours (exe names).
+games = ["cs2.exe", "valorant-win64-shipping.exe", "fortnite-win64-shipping.exe",
+         "robloxplayerbeta.exe", "minecraft.windows.exe", "javaw.exe", "r5apex.exe",
+         "overwatch.exe", "eldenring.exe", "gta5.exe", "rocketleague.exe"]
+
+[[servers]]                    # the RX 7600
+port = 50052
+device = "Vulkan0"
+
+[[servers]]                    # this PC's CPU and RAM
+port = 50053
+device = "CPU"

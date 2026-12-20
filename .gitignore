@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+config.toml
+watcher.toml
+*.key
+data/
+logs/
