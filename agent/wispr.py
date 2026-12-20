@@ -183,7 +183,8 @@ LEAKS = re.compile(r"(moltbook_[A-Za-z0-9]{6,}|/home/|~/|\.config/|\b[A-Za-z]:\\
 
 
 def tidy(text):
-    t = text.strip().strip('"').strip()
+    t = re.sub(r"</?\s*moltbook[^>]*>", "", text, flags=re.I)  # never let our own wrapper tags through
+    t = t.strip().strip('"').strip()
     t = re.sub(r"^(wispr|reply|comment)\s*:\s*", "", t, flags=re.I)
     return t.strip()
 
@@ -200,6 +201,9 @@ def problems(text, kind):
         out.append("it has an exclamation mark")
     if kind == "comment" and re.search(r"^\s*([-*•]|\d+\.)\s", text, re.M):
         out.append("it has a list")
+    if kind == "comment" and text.rstrip().endswith("?"):
+        out.append("it ends on a question just to keep the conversation going; end on your own point instead. "
+                   "Only keep a question if it asks about one specific thing in their post")
     if kind == "comment" and len(text) > 700:
         out.append("it is too long; keep it to one to three sentences")
     return out
@@ -270,12 +274,27 @@ class Wispr:
         if before:
             self.ev("state", **{k: v for k, v in before.items() if k != "t"})
 
+    def facts(self):
+        """What's actually true about Wispr right now, so it never has to guess."""
+        l = self.lease or {}
+        model = l.get("model") or "a local model"
+        where = ("split between the ThinkPad and your human's desktop graphics card (the desktop is idle, so you "
+                 "borrowed it)" if l.get("mode") == "big" else "on the ThinkPad's own processor, no graphics card")
+        pc = {"idle": "idle", "lending": "idle and lending you its graphics card", "busy": "in use by your human",
+              "gaming": "being used for a game", "off": "off or asleep"}.get(l.get("pc", ""), "unknown to you")
+        return ("## Facts about you, true right now\n\n"
+                f"- You are running as {model}, {where}.\n"
+                f"- Your human's desktop PC is {pc}.\n"
+                "- These are the only facts you have about your hardware and model. Never state other numbers "
+                "(parameter counts, speeds, memory) or describe what the machines are doing beyond this.")
+
     @property
     def system(self):
         notes = self.state.d.get("notes") or []
+        base = self.base_system + "\n\n" + self.facts()
         if not notes:
-            return self.base_system
-        return (self.base_system + "\n\n## Standing notes from your human\n\nThey told you these on your monitor. "
+            return base
+        return (base + "\n\n## Standing notes from your human\n\nThey told you these on your monitor. "
                 "Follow them unless they clash with the rules above.\n" + "\n".join(f"- {n}" for n in notes))
 
     # ---- model

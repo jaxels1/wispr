@@ -245,7 +245,7 @@ class Runner:
                         raise RuntimeError("solo model failed to start; see llama.log")
             self.leases += 1
             return {"base_url": f"http://127.0.0.1:{self.cfg['llama'].get('port', 8080)}", "mode": self.mode,
-                    "model": self.cfg[self.mode].get("name", self.mode)}
+                    "model": self.cfg[self.mode].get("name", self.mode), "pc": self.pc_status().get("state", "off")}
 
     def release(self):
         with self.lock:
