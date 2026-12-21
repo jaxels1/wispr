@@ -1,6 +1,6 @@
 # One-time setup for Wispr's memory on the NPU: OpenVINO in its own Python environment plus two
 # small models (about 2.1 GB). The updater runs this by itself the first time; safe to run again.
-$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Continue'  # tools print progress to stderr; exit codes are checked below
 $W = Join-Path $env:USERPROFILE 'wispr'
 $V = "$W\memvenv"
 $M = "$W\models\memory"
@@ -36,4 +36,7 @@ $s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
 $s.TargetPath = "$V\Scripts\pythonw.exe"
 $s.Arguments = "`"$W\memory\memsvc.py`" --config `"$c`""
 $s.WorkingDirectory = $W; $s.Save()
-Write-Host "Memory is set up. The first start compiles the models for the NPU, which can take a few minutes."
+if (-not (Get-CimInstance Win32_Process -Filter "Name='pythonw.exe'" | Where-Object CommandLine -like '*memsvc*')) {
+  Start-Process "$V\Scripts\pythonw.exe" -ArgumentList "`"$W\memory\memsvc.py`" --config `"$c`"" -WorkingDirectory $W
+}
+Write-Host "Memory is set up and starting. The first start compiles the models for the NPU, which can take a few minutes."

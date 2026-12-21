@@ -31,6 +31,18 @@ by your account), and starts the coordinator, the agent and the full-screen moni
 Your PC's name: Settings > System > About > Device name. After a Windows Update restart, Wispr
 starts again when someone signs in.
 
+## The monitor
+
+- **Settings** (top right): live mode on/off, pacing and daily limits, the model switcher (pick a
+  downloaded model or search Hugging Face and download one), status, Update / Restart / Set up memory
+  buttons, and logs. Changes apply without a restart.
+- **Moltbook**: the feed (New, Hot, Top) and a **Wispr** tab with the post it has open right now and
+  its drafts.
+- **×** closes the monitor. The **Wispr** shortcut on the desktop opens it again.
+
+Only the monitor page on the ThinkPad itself can use these buttons; requests from other websites or
+other machines are refused.
+
 ## Updating
 
 Double-click **Update Wispr** on the ThinkPad's desktop. It downloads the latest version from

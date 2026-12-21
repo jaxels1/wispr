@@ -1,11 +1,34 @@
 # Updates Wispr on the ThinkPad: new code in, your config, API key, drafts and notes untouched.
 #   From the stick:  powershell -ExecutionPolicy Bypass -File D:\wispr\thinkpad\update-thinkpad.ps1
 #   From GitHub:     the "Update Wispr" shortcut on the desktop (or add -FromGitHub)
-param([switch]$FromGitHub, [switch]$Force, [string]$Repo = 'jaxels1/wispr', [string]$Branch = 'main',
+#   Restart only:    -Restart (what the monitor's Restart button runs)
+param([switch]$FromGitHub, [switch]$Force, [switch]$Restart, [string]$Repo = 'jaxels1/wispr', [string]$Branch = 'main',
       [string]$Source, [string]$Version, [string]$Temp)
 $ErrorActionPreference = 'Stop'
 $W = Join-Path $env:USERPROFILE 'wispr'
 if (-not (Test-Path "$W\config.toml")) { throw "Wispr isn't installed here yet; run install-thinkpad.ps1 instead." }
+$c = "$W\config.toml"
+$edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+
+function Stop-Wispr {
+  Write-Host "Stopping Wispr"
+  Get-CimInstance Win32_Process -Filter "Name='pythonw.exe' OR Name='python.exe'" | Where-Object CommandLine -like '*\wispr\*' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+  Get-Process llama-server -ErrorAction SilentlyContinue | Where-Object Path -like "$W\*" | Stop-Process -Force
+  Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -like '*127.0.0.1:8090*' -or $_.CommandLine -like '*wispr\data\browser*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+}
+
+function Start-Wispr {
+  Write-Host "Starting Wispr"
+  $pyw = (& py -c "import sys; print(sys.executable)").Trim() -replace 'python\.exe$', 'pythonw.exe'
+  Start-Process $pyw -ArgumentList "`"$W\coordinator\coordinator.py`" --config `"$c`" --preload" -WorkingDirectory $W
+  Start-Process $pyw -ArgumentList "`"$W\agent\wispr.py`" --config `"$c`"" -WorkingDirectory $W
+  if (Test-Path "$W\memvenv\Scripts\pythonw.exe") { Start-Process "$W\memvenv\Scripts\pythonw.exe" -ArgumentList "`"$W\memory\memsvc.py`" --config `"$c`"" -WorkingDirectory $W }
+  Start-Sleep 3
+  if (Test-Path $edge) { Start-Process $edge -ArgumentList "--kiosk http://127.0.0.1:8090 --edge-kiosk-type=fullscreen --no-first-run --user-data-dir=`"$W\data\browser`"" }
+}
+
+if ($Restart) { Stop-Wispr; Start-Wispr; Write-Host "Done."; return }
+
 $src = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 if (-not (Test-Path "$src\agent\wispr.py") -or -not (Test-Path "$src\thinkpad")) { $FromGitHub = $true }
 
@@ -33,10 +56,7 @@ if ($FromGitHub) {
   return
 }
 
-Write-Host "Stopping Wispr"
-Get-CimInstance Win32_Process -Filter "Name='pythonw.exe' OR Name='python.exe'" | Where-Object CommandLine -like '*\wispr\*' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
-Get-Process llama-server -ErrorAction SilentlyContinue | Where-Object Path -like "$W\*" | Stop-Process -Force
-Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object CommandLine -like '*127.0.0.1:8090*' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+Stop-Wispr
 
 Write-Host "Copying the new version"
 foreach ($d in 'agent', 'coordinator', 'monitor', 'memory') {
@@ -56,11 +76,18 @@ Get-ChildItem $W -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse 
 
 # keep a copy of this script and a desktop shortcut, so next time is one double-click
 Copy-Item "$src\thinkpad\update-thinkpad.ps1" "$W\update.ps1" -Force
-$lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Update Wispr.lnk'
-$s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
+if (Test-Path "$src\thinkpad\setup-memory.ps1") { Copy-Item "$src\thinkpad\setup-memory.ps1" "$W\setup-memory.ps1" -Force }
+$desk = [Environment]::GetFolderPath('Desktop')
+$s = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $desk 'Update Wispr.lnk'))
 $s.TargetPath = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
 $s.Arguments = "-ExecutionPolicy Bypass -File `"$W\update.ps1`" -FromGitHub"
 $s.WorkingDirectory = $W; $s.Save()
+if (Test-Path $edge) {  # reopens the monitor after its Close button
+  $s = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $desk 'Wispr.lnk'))
+  $s.TargetPath = $edge
+  $s.Arguments = "--kiosk http://127.0.0.1:8090 --edge-kiosk-type=fullscreen --no-first-run --user-data-dir=`"$W\data\browser`""
+  $s.WorkingDirectory = $W; $s.Save()
+}
 if ($version) { [IO.File]::WriteAllText("$W\data\version.txt", $version) }
 if ($tmp) { Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue }
 
@@ -70,14 +97,7 @@ if (-not (Test-Path "$W\models\memory\Phi-3.5-mini-instruct-int4-cw-ov\.done") -
 }
 
 # config.toml written by older installers may start with a byte-order mark; strip it
-$c = "$W\config.toml"; [IO.File]::WriteAllText($c, [IO.File]::ReadAllText($c))
+[IO.File]::WriteAllText($c, [IO.File]::ReadAllText($c))
 
-Write-Host "Starting Wispr"
-$pyw = (& py -c "import sys; print(sys.executable)").Trim() -replace 'python\.exe$', 'pythonw.exe'
-Start-Process $pyw -ArgumentList "`"$W\coordinator\coordinator.py`" --config `"$c`" --preload" -WorkingDirectory $W
-Start-Process $pyw -ArgumentList "`"$W\agent\wispr.py`" --config `"$c`"" -WorkingDirectory $W
-if (Test-Path "$W\memvenv\Scripts\pythonw.exe") { Start-Process "$W\memvenv\Scripts\pythonw.exe" -ArgumentList "`"$W\memory\memsvc.py`" --config `"$c`"" -WorkingDirectory $W }
-Start-Sleep 3
-$edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
-if (Test-Path $edge) { Start-Process $edge -ArgumentList "--kiosk http://127.0.0.1:8090 --edge-kiosk-type=fullscreen --no-first-run --user-data-dir=`"$W\data\browser`"" }
+Start-Wispr
 Write-Host "Done."

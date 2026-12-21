@@ -19,10 +19,14 @@ import sys
 import threading
 import time
 import tomllib
+import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import control  # noqa: E402  settings page and buttons
+import models  # noqa: E402  model switcher
 
 
 def expand(p):
@@ -34,7 +38,7 @@ class Hub:
     def __init__(self):
         self.lock = threading.Lock()
         self.clients = []
-        self.snap = {"mode": None, "machines": None, "state": None, "whoami": None, "notes": None}
+        self.snap = {"mode": None, "machines": None, "state": None, "whoami": None, "notes": None, "looking": None}
         self.chat = []         # last messages between you and Wispr
         self.actions = []      # last few, oldest first
         self.writing = []      # begin + think/say since the last begin
@@ -58,7 +62,8 @@ class Hub:
 
     def replay(self):
         with self.lock:
-            evs = [self.snap["mode"], self.snap["machines"], self.snap["whoami"], self.snap["notes"], *self.actions,
+            evs = [self.snap["mode"], self.snap["machines"], self.snap["whoami"], self.snap["notes"],
+                   self.snap["looking"], *self.actions,
                    *self.chat, self.snap["state"], *self.writing]
             return [("data: " + json.dumps(e) + "\n\n").encode() for e in evs if e]
 
@@ -132,6 +137,7 @@ class Runner:
         self.tps = 0
         self.pc = {"state": "off", "note": "not heard from yet", "gpu": 0, "ram": 0, "at": 0}
         self.loading = None
+        self.reload_wanted = False   # a new solo model was picked; swap it in when nobody's using the model
 
     # ---- PC status
     def pc_status(self):
@@ -233,6 +239,8 @@ class Runner:
             ok, why = self.big_possible()
             want = "big" if ok else "solo"
             running = self.proc and self.proc.poll() is None and self.healthy()
+            if running and self.reload_wanted and self.mode == "solo" and not self.leases:
+                self.reload_wanted, running = False, False
             if not (running and self.mode == want):
                 print(time.strftime("%H:%M:%S"), f"loading {want} mode ({why})", flush=True)
                 if not self.start(want):
@@ -251,10 +259,23 @@ class Runner:
         with self.lock:
             self.leases = max(0, self.leases - 1)
 
+    def switch(self, path, name):
+        """Use another model for solo mode from the next time the model is idle."""
+        with self.lock:
+            self.cfg["solo"]["model"], self.cfg["solo"]["name"] = path, name
+            self.reload_wanted = True
+        print(time.strftime("%H:%M:%S"), f"switching solo model to {name}", flush=True)
+
     def watch(self):
         """When the PC is taken back while big mode is loaded and nobody's using the model, drop to solo."""
         while True:
             time.sleep(5)
+            if self.reload_wanted and not self.leases and not self.loading:
+                with self.lock:
+                    if self.reload_wanted and not self.leases:
+                        self.reload_wanted = False
+                        if self.mode == "solo" or self.proc is None:
+                            threading.Thread(target=self._reload_solo, daemon=True).start()
             if self.mode == "big" and not self.leases and not self.loading:
                 ok, why = self.big_possible()
                 if not ok:
@@ -262,6 +283,13 @@ class Runner:
                         if self.mode == "big" and not self.leases:
                             print(time.strftime("%H:%M:%S"), f"leaving big mode ({why})", flush=True)
                             self.start("solo")
+
+
+    def _reload_solo(self):
+        with self.lock:
+            if self.mode == "solo" and self.proc:
+                print(time.strftime("%H:%M:%S"), "loading the new solo model", flush=True)
+                self.start("solo")
 
 
 # ---------------------------------------------------------------- machine stats
@@ -338,8 +366,11 @@ def machines_loop(hub, runner):
 
 
 # ---------------------------------------------------------------- http
-def make_handler(cfg, hub, runner, inbox, reader):
+def make_handler(cfg, hub, runner, inbox, reader, config_path, dl):
     monitor = os.path.join(HERE, "..", "monitor", "index.html")
+    port = int(cfg.get("coordinator", {}).get("port", 8090))
+    page_hosts = {f"127.0.0.1:{port}", f"localhost:{port}", f"[::1]:{port}"}
+    page_origins = {f"http://{h}" for h in page_hosts}
     pc_ips = {"t": 0, "ips": set()}
 
     def from_pc(ip):
@@ -415,7 +446,9 @@ def make_handler(cfg, hub, runner, inbox, reader):
             elif path == "/inbox" and self._local():
                 q = dict(x.split("=", 1) for x in (self.path.split("?", 1) + [""])[1].split("&") if "=" in x)
                 self._json(200, {"items": inbox.take(min(float(q.get("wait", 20)), 25))})
-            elif path.startswith("/mb/") and self._local():
+            elif path.startswith("/ui/") and self._page():
+                self._ui_get(path)
+            elif path.startswith("/mb/") and self._page():
                 q = dict(x.split("=", 1) for x in (self.path.split("?", 1) + [""])[1].split("&") if "=" in x)
                 try:
                     self._json(200, reader.get(path[4:], q.get("id") or q.get("sort")))
@@ -429,6 +462,53 @@ def make_handler(cfg, hub, runner, inbox, reader):
 
         def _local(self):
             return self.client_address[0] in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
+
+        def _page(self, post=False):
+            """Only the monitor page on this machine. Other websites open in a browser here can send requests
+            to 127.0.0.1 too; they fail the Host/Origin checks, and can't add the X-Wispr header without
+            a CORS preflight this server never approves."""
+            if not self._local() or self.headers.get("Host", "") not in page_hosts:
+                return False
+            origin = self.headers.get("Origin")
+            if origin and origin not in page_origins:
+                return False
+            return not post or self.headers.get("X-Wispr") == "1"
+
+        def _query(self):
+            raw = (self.path.split("?", 1) + [""])[1]
+            return {k: urllib.parse.unquote_plus(v) for k, v in (x.split("=", 1) for x in raw.split("&") if "=" in x)}
+
+        def _ui_get(self, path):
+            q = self._query()
+            try:
+                if path == "/ui/settings":
+                    return self._json(200, control.read_settings(config_path))
+                if path == "/ui/drafts":
+                    return self._json(200, {"drafts": control.drafts(cfg)})
+                if path == "/ui/logs":
+                    return self._json(200, {"text": control.tail(q.get("name", "agent"))})
+                if path == "/ui/models":
+                    return self._json(200, {"local": models.local(cfg.get("solo", {}).get("model")),
+                                            "current": cfg.get("solo", {}).get("name"), "download": dl.status(),
+                                            "switching": runner.reload_wanted})
+                if path == "/ui/models/search":
+                    return self._json(200, {"results": models.search(q.get("q", ""))})
+                if path == "/ui/models/files":
+                    return self._json(200, {"files": models.files(q.get("repo", ""))})
+                if path == "/ui/status":
+                    st = {"version": control.version(), "mode": runner.mode, "loading": runner.loading,
+                          "memory": memory_status(cfg.get("memory", {}).get("url", "http://127.0.0.1:8091"))}
+                    if q.get("moltbook"):
+                        try:
+                            me = reader.client().me() or {}
+                            a = me.get("agent", me)
+                            st["moltbook"] = f"connected as {a.get('name', '?')}, karma {a.get('karma', '?')}"
+                        except Exception as e:  # noqa: BLE001
+                            st["moltbook"] = f"problem: {str(e)[:160]}"
+                    return self._json(200, st)
+            except Exception as e:  # noqa: BLE001
+                return self._json(500, {"error": str(e)[:300]})
+            self._json(404, {"error": "not found"})
 
         def do_POST(self):
             path, ip = self.path.split("?")[0], self.client_address[0]
@@ -455,13 +535,56 @@ def make_handler(cfg, hub, runner, inbox, reader):
                     self._json(200, runner.ensure(failed=bool(body.get("failed"))))
                 except RuntimeError as e:
                     self._json(503, {"error": str(e)})
-            elif path == "/chat" and local:  # only from the ThinkPad's own screen
+            elif path == "/ui/settings" and self._page(post=True):
+                try:
+                    changed = control.write_settings(config_path, body if isinstance(body, dict) else {})
+                except (ValueError, OSError, tomllib.TOMLDecodeError) as e:
+                    return self._json(400, {"error": str(e)[:300]})
+                inbox.put({"kind": "reload", "changed": changed})
+                if "big.enabled" in changed:
+                    cfg.setdefault("big", {})["enabled"] = changed["big.enabled"]
+                self._json(200, {"ok": True, "changed": changed})
+            elif path.startswith("/ui/models/") and self._page(post=True):
+                try:
+                    if path == "/ui/models/download":
+                        dl.start(str(body.get("repo", "")), str(body.get("file", "")))
+                        return self._json(200, {"ok": True})
+                    if path == "/ui/models/cancel":
+                        dl.cancel()
+                        return self._json(200, {"ok": True})
+                    if path == "/ui/models/use":
+                        f = str(body.get("file", ""))
+                        if f not in {m["file"] for m in models.local(None)}:
+                            raise ValueError("that model isn't downloaded")
+                        rel = "~/wispr/models/" + f
+                        name = models.SPLIT_RE.sub("", f).removesuffix(".gguf")
+                        control.set_solo_model(config_path, rel, name)
+                        runner.switch(rel, name)
+                        hub.publish({"t": "action", "text": f"switching to {name} when it's free",
+                                     "at": int(time.time() * 1000)})
+                        return self._json(200, {"ok": True, "name": name})
+                except (ValueError, OSError) as e:
+                    return self._json(400, {"error": str(e)[:300]})
+                self._json(404, {"error": "not found"})
+            elif path == "/ui/action" and self._page(post=True):
+                act = body.get("do")
+                try:
+                    if act == "check":
+                        inbox.put({"kind": "check"})
+                        msg = "Wispr will look at Moltbook now."
+                    else:
+                        msg = control.run(act)
+                except (ValueError, RuntimeError, OSError) as e:
+                    return self._json(400, {"error": str(e)[:300]})
+                hub.publish({"t": "action", "text": f"you pressed {act}", "at": int(time.time() * 1000)})
+                self._json(200, {"ok": True, "message": msg})
+            elif path == "/chat" and self._page(post=True):  # only from the ThinkPad's own screen
                 text = str(body.get("text", "")).strip()[:1000]
                 if text:
                     hub.publish({"t": "chat", "who": "you", "text": text, "at": int(time.time() * 1000)})
                     inbox.put({"kind": "chat", "text": text})
                 self._json(200, {"ok": True})
-            elif path == "/do" and local:     # buttons in the feed view
+            elif path == "/do" and self._page(post=True):     # buttons in the feed view
                 kind, pid = body.get("kind"), str(body.get("post_id", ""))[:80]
                 if kind in ("reply", "upvote", "check", "forget_notes") and (pid or kind in ("check", "forget_notes")):
                     inbox.put({"kind": kind, "post_id": pid, "title": str(body.get("title", ""))[:200]})
@@ -510,7 +633,8 @@ def main():
     if args.preload:
         threading.Thread(target=lambda: (runner.ensure(), runner.release()), daemon=True).start()
     host, port = c.get("host", "0.0.0.0"), int(c.get("port", 8090))
-    srv = ThreadingHTTPServer((host, port), make_handler(cfg, hub, runner, inbox, reader))
+    dl = models.Downloader(hub.publish)
+    srv = ThreadingHTTPServer((host, port), make_handler(cfg, hub, runner, inbox, reader, os.path.abspath(args.config), dl))
     srv.daemon_threads = True
     print(f"coordinator on http://{host}:{port}", flush=True)
     try:

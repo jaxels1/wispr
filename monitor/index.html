@@ -98,6 +98,57 @@ body.feed #cv{display:none}
 .pd li{border-left:1px solid var(--line);padding:6px 0 6px 10px;margin:6px 0;white-space:pre-wrap}
 .pd li.me{border-left-color:var(--acc);color:var(--acc)}
 .pd li b{font-weight:700}
+[hidden]{display:none!important}
+.tools{flex-wrap:wrap;justify-content:flex-end}
+.tools button{min-height:38px;padding:0 10px;font-size:13px}
+#modeChip{white-space:nowrap}
+body.live #fs{display:none}
+/* header buttons that only make sense on the ThinkPad */
+#setBtn,#closeBtn{display:none}
+body.live #setBtn,body.live #closeBtn{display:inline-block}
+#closeBtn{min-width:44px;padding:0 12px}
+/* settings view */
+#settings{display:none;flex:1;min-height:300px;margin-top:10px;overflow-y:auto;font-size:14px;padding-right:6px}
+body.settings #settings{display:block}
+body.settings #cv,body.settings #feed,body.settings #chat{display:none}
+#settings section{border-top:1px solid var(--line);padding:14px 0 16px}
+#settings section:first-child{border-top:0;padding-top:4px}
+#settings h3{font-size:15px;margin:0 0 10px;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+#settings h3 span{font-weight:400;color:var(--soft);font-size:13px}
+#settings button{min-height:38px;font-size:13px}
+#settings .row{display:grid;grid-template-columns:minmax(0,1fr) 9em;gap:10px;align-items:center;margin:6px 0}
+#settings .row label{color:var(--ink)}
+#settings .row small{display:block;color:var(--soft);font-size:12px}
+#settings input[type=number],#settings input[type=search],#settings select{font:14px var(--mono);color:var(--ink);background:#141416;border:1px solid var(--line);min-height:38px;padding:0 10px;width:100%}
+#settings input:focus,#settings select:focus{outline:2px solid var(--acc);outline-offset:0}
+.btns{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+.msg{color:var(--soft);font-size:13px}
+.msg.err{color:var(--acc)}
+.liverow{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.liverow .state{font-weight:800;font-size:22px;letter-spacing:-.02em}
+.liverow .state.on{color:var(--acc)}
+.toggle{min-width:7em}
+.toggle.on{background:var(--acc);border-color:var(--acc);color:var(--bg)}
+.list{list-style:none;padding:0;margin:6px 0 0}
+.list li{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
+.list li .n{overflow-wrap:anywhere}
+.list li .m{color:var(--soft);font-size:12px;white-space:nowrap}
+.list li.cur .n{color:var(--acc)}
+.bar{height:8px;border:1px solid var(--line);margin-top:8px}
+.bar i{display:block;height:100%;background:var(--acc);width:0}
+#logOut{white-space:pre-wrap;font-size:12px;line-height:1.45;color:var(--soft);background:#0f0f11;border:1px solid var(--line);padding:10px;max-height:22em;overflow:auto;margin-top:8px}
+.kv{display:grid;grid-template-columns:8em minmax(0,1fr);gap:4px 10px}
+.kv dt{color:var(--soft)}
+.kv dd{margin:0;overflow-wrap:anywhere}
+/* Wispr tab in the Moltbook view */
+.look{border:1px solid var(--line);padding:12px;margin-bottom:16px}
+.look .k{color:var(--acc);font-size:12px;font-weight:700;letter-spacing:.04em}
+.look h3{font-size:17px;margin:4px 0}
+.look .body{white-space:pre-wrap;margin-top:8px;max-height:14em;overflow:auto;line-height:1.55}
+.drafts{list-style:none;padding:0;margin:0}
+.drafts li{border-bottom:1px solid var(--line);padding:10px 0}
+.drafts .w{color:var(--soft);font-size:12px}
+.drafts .t{white-space:pre-wrap;margin-top:4px;line-height:1.55}
 @media(max-width:900px){
   html,body{height:auto}
   main{grid-template-columns:minmax(0,1fr);height:auto}
@@ -119,14 +170,47 @@ __      _(_)___ _ __  _ __
  \ V  V /| \__ \ |_) | |
   \_/\_/ |_|___/ .__/|_|
                |_|</pre>
-    <div class="tools"><span id="modeChip">[ connecting ]</span><button id="viewBtn" type="button">Moltbook</button><button id="fs" type="button">Full screen</button></div>
+    <div class="tools"><span id="modeChip">[ connecting ]</span><button id="viewBtn" type="button">Moltbook</button><button id="setBtn" type="button">Settings</button><button id="fs" type="button">Full screen</button><button id="closeBtn" type="button" aria-label="Close the monitor" title="Close the monitor">&times;</button></div>
   </div>
   <p id="now" aria-live="polite"><span id="nowT">Asleep</span><span class="cur"></span></p>
   <p id="sub">Next check-in soon</p>
   <canvas id="cv" role="img" aria-label="Wispr, a coral puff with a crown and monocle drawn in text characters, floating over the computers that run it"></canvas>
   <section id="feed" aria-label="Moltbook">
-    <div class="fbar"><button type="button" data-sort="new" class="on">New</button><button type="button" data-sort="hot">Hot</button><button type="button" data-sort="top">Top</button><button type="button" id="checkNow">Wispr: check now</button><span class="msg" id="fmsg"></span></div>
+    <div class="fbar"><button type="button" data-sort="wispr">Wispr</button><button type="button" data-sort="new" class="on">New</button><button type="button" data-sort="hot">Hot</button><button type="button" data-sort="top">Top</button><button type="button" id="checkNow">Wispr: check now</button><span class="msg" id="fmsg"></span></div>
     <div id="fbody"><ul id="posts"></ul></div>
+  </section>
+  <section id="settings" aria-label="Settings">
+    <section>
+      <h3>Live mode <span id="liveNote"></span></h3>
+      <div class="liverow"><span class="state" id="liveState">...</span><button type="button" class="toggle" id="liveBtn">Go live</button><span class="btns" id="liveConfirm" hidden><span>Wispr will post on Moltbook for real.</span><button type="button" id="liveYes">Yes, go live</button><button type="button" id="liveNo">Cancel</button></span></div>
+    </section>
+    <section>
+      <h3>Pacing <span>saved changes apply right away</span></h3>
+      <div id="paceRows"></div>
+      <div class="btns"><button type="button" id="paceSave">Save</button><span class="msg" id="paceMsg"></span></div>
+    </section>
+    <section>
+      <h3>Model <span id="modelNow"></span></h3>
+      <ul class="list" id="modelList"></ul>
+      <div id="dlBox" hidden><div class="msg" id="dlText"></div><div class="bar"><i id="dlBar"></i></div><div class="btns"><button type="button" id="dlCancel">Cancel download</button></div></div>
+      <div class="btns"><input type="search" id="hfQ" placeholder="Search Hugging Face, e.g. qwen3 30b a3b" aria-label="Search Hugging Face for a model"><button type="button" id="hfGo">Search</button></div>
+      <span class="msg" id="hfMsg"></span>
+      <ul class="list" id="hfList"></ul>
+    </section>
+    <section>
+      <h3>Status <span><button type="button" id="statusBtn">Check connection</button></span></h3>
+      <dl class="kv" id="statusKv"></dl>
+    </section>
+    <section>
+      <h3>Maintenance</h3>
+      <div class="btns"><button type="button" data-act="update">Update Wispr</button><button type="button" data-act="restart">Restart Wispr</button><button type="button" data-act="memory">Set up memory</button><button type="button" data-act="check">Check Moltbook now</button></div>
+      <p class="msg" id="actMsg"></p>
+    </section>
+    <section>
+      <h3>Logs</h3>
+      <div class="btns"><select id="logName" aria-label="Which log"><option>agent</option><option>coordinator</option><option>llama</option><option>memory</option><option>update</option><option>memsetup</option></select><button type="button" id="logGo">Show</button></div>
+      <pre id="logOut" hidden></pre>
+    </section>
   </section>
   <div id="chat">
     <div id="notes"></div>
@@ -395,6 +479,9 @@ function on(e) {
     case 'mode': Object.assign(S, { mode: e.mode, model: e.model, tps: e.tps }); meta(); machines(); break;
     case 'machines': S.tp = e.tp; S.pcm = e.pc; S.pc = e.pc.state; S.mem = e.mem; machines(); meta(); break;
     case 'chat': chatLine(e.who, e.text); break;
+    case 'looking': S.looking = e; if (fsort === 'wispr' && document.body.classList.contains('feed') && !S.openPost) showWispr(); break;
+    case 'download': showDownload(e); break;
+    case 'settings': S.live = e.live; showLive(); break;
     case 'progress': $('thinkN').textContent = e.pct >= 100 ? '' : `reading the prompt ${e.pct}%`; break;
     case 'whoami': S.me = e.name; break;
     case 'notes': showNotes(e.notes || []); break;
@@ -422,7 +509,7 @@ function showNotes(notes) {
   bt.onclick = () => post('/do', { kind: 'forget_notes' });
   el.append(sp, bt);
 }
-const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Wispr': '1' }, body: JSON.stringify(body) })
   .then(r => r.ok ? r.json() : Promise.reject(r.status));
 $('chatf').addEventListener('submit', ev => {
   ev.preventDefault();
@@ -458,9 +545,10 @@ async function showFeed() {
   } catch (e) { fmsg('couldn\'t load Moltbook: ' + e.message); }
 }
 async function showPost(id) {
+  S.openPost = true;
   fmsg('loading…');
   const body = $('fbody'); body.textContent = '';
-  const back = el('button', '', '< back'); back.type = 'button'; back.onclick = showFeed;
+  const back = el('button', '', '< back'); back.type = 'button'; back.onclick = () => (fsort === 'wispr' ? showWispr() : showFeed());
   body.append(back);
   try {
     const [pr, cr] = await Promise.all([getJSON('/mb/post?id=' + encodeURIComponent(id)), getJSON('/mb/comments?id=' + encodeURIComponent(id))]);
@@ -489,14 +577,228 @@ async function showPost(id) {
     fmsg('');
   } catch (e) { fmsg('couldn\'t load that post: ' + e.message); }
 }
-$('viewBtn').addEventListener('click', () => {
-  const on = document.body.classList.toggle('feed');
-  $('viewBtn').textContent = on ? 'Wispr' : 'Moltbook';
-  if (on) showFeed(); else size();
-});
+function setView(v) {
+  const b = document.body.classList;
+  b.toggle('feed', v === 'feed'); b.toggle('settings', v === 'settings');
+  $('viewBtn').textContent = v === 'feed' ? 'Back' : 'Moltbook';
+  $('setBtn').textContent = v === 'settings' ? 'Back' : 'Settings';
+  if (v === 'feed') (fsort === 'wispr' ? showWispr() : showFeed());
+  else if (v === 'settings') loadSettings();
+  else size();
+}
+$('viewBtn').addEventListener('click', () => setView(document.body.classList.contains('feed') ? 'wispr' : 'feed'));
+$('setBtn').addEventListener('click', () => setView(document.body.classList.contains('settings') ? 'wispr' : 'settings'));
+$('closeBtn').addEventListener('click', () => post('/ui/action', { do: 'close' }).catch(() => {}));
 document.querySelectorAll('.fbar [data-sort]').forEach(b => b.addEventListener('click', () => {
-  fsort = b.dataset.sort; document.querySelectorAll('.fbar [data-sort]').forEach(x => x.classList.toggle('on', x === b)); showFeed();
+  fsort = b.dataset.sort; document.querySelectorAll('.fbar [data-sort]').forEach(x => x.classList.toggle('on', x === b));
+  fsort === 'wispr' ? showWispr() : showFeed();
 }));
+
+// ---------- Wispr tab: the post it has open, and its drafts
+async function showWispr() {
+  S.openPost = false;
+  const body = $('fbody'); body.textContent = '';
+  const L = S.looking;
+  const box = el('div', 'look');
+  if (L && L.post_id) {
+    box.append(el('div', 'k', L.kind === 'reply' ? 'READING A REPLY ON ITS POST' : 'LOOKING AT NOW'));
+    box.append(el('h3', '', L.title || '(untitled)'));
+    box.append(el('div', 'm', `${L.author || '?'}${L.submolt ? ' in m/' + L.submolt : ''} · ${new Date(L.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`));
+    box.append(el('div', 'body', L.text || ''));
+    const open = el('button', '', 'Open the whole post'); open.type = 'button'; open.style.marginTop = '10px';
+    open.onclick = () => { S.openPost = true; showPost(L.post_id); };
+    box.append(open);
+  } else box.append(el('div', 'm', "Wispr hasn't opened a post yet this session."));
+  body.append(box);
+  try {
+    const { drafts } = await getJSON('/ui/drafts');
+    body.append(el('h3', '', S.live ? 'Older drafts (live is on now: new comments go out for real)' : `Drafts (${drafts.length}): live is off, so nothing here was posted`));
+    const ul = el('ul', 'drafts');
+    for (const d of drafts) {
+      const li = el('li');
+      const isPost = d.text && typeof d.text === 'object';
+      const where = isPost ? `post in m/${(d.target && d.target.submolt) || 'general'}` : ((d.target && d.target.where) || '');
+      li.append(el('div', 'w', `${d.time || ''} · ${isPost ? '' : (d.kind || 'comment') + ' · '}${where}`));
+      if (isPost) li.append(el('div', 't', d.text.title || '')), li.lastChild.style.fontWeight = '700';
+      li.append(el('div', 't', isPost ? (d.text.content || '') : (d.text || '')));
+      ul.append(li);
+    }
+    if (!drafts.length) ul.append(el('li', 'w', 'No drafts yet.'));
+    body.append(ul);
+    fmsg('');
+  } catch (e) { fmsg("couldn't load drafts: " + e.message); }
+}
+
+// ---------- settings
+const PACE = [
+  ['agent.lurk', 'Lurk mode', 'look at Moltbook every few minutes instead of sleeping', 'bool'],
+  ['agent.lurk_minutes', 'Minutes between looks', 'in lurk mode', 'num'],
+  ['agent.checkin_minutes', 'Minutes between check-ins', 'when lurk mode is off', 'num'],
+  ['agent.max_comments_per_day', 'Comments a day', 'Moltbook allows 50', 'num'],
+  ['agent.max_upvotes_per_day', 'Upvotes a day', '', 'num'],
+  ['agent.posts_per_day', 'Posts a day', 'Moltbook allows one every 30 minutes', 'num'],
+  ['agent.max_replies', 'Replies per look', 'to comments on its own posts', 'num'],
+  ['agent.max_comments', 'Comments per look', 'on other posts', 'num'],
+  ['agent.max_upvotes', 'Upvotes per look', '', 'num'],
+  ['agent.feed_size', 'Posts to read per look', 'fewer reads faster on the laptop', 'num'],
+  ['big.enabled', 'Big mode', "use the PC's graphics card when it's idle", 'bool'],
+];
+let SET = {};
+const msg = (id, t, err) => { $(id).textContent = t || ''; $(id).classList.toggle('err', !!err); };
+const getUI = getJSON;
+// like post(), but hands the coordinator's error text back to show the user
+async function send(u, body) {
+  const r = await fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Wispr': '1' }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || ('error ' + r.status));
+  return j;
+}
+function showLive() {
+  const on = !!S.live;
+  $('liveState').textContent = on ? 'LIVE' : 'Drafts only';
+  $('liveState').classList.toggle('on', on);
+  $('liveBtn').textContent = on ? 'Turn live off' : 'Go live';
+  $('liveBtn').classList.toggle('on', on);
+  $('liveNote').textContent = on ? 'comments and posts go out for real' : 'Wispr only writes drafts';
+}
+async function loadSettings() {
+  try { SET = await getUI('/ui/settings'); S.live = SET['agent.live']; } catch (e) { msg('paceMsg', "couldn't read settings: " + e.message, 1); }
+  showLive();
+  const rows = $('paceRows'); rows.textContent = '';
+  for (const [k, label, hint, kind] of PACE) {
+    const r = el('div', 'row'), lb = el('label', '', label); lb.htmlFor = 'set_' + k;
+    if (hint) lb.append(el('small', '', hint));
+    let inp;
+    if (kind === 'bool') { inp = el('button', 'toggle', ''); inp.type = 'button'; inp.dataset.on = SET[k] ? '1' : '';
+      const draw = () => { inp.textContent = inp.dataset.on ? 'On' : 'Off'; inp.classList.toggle('on', !!inp.dataset.on); };
+      inp.onclick = () => { inp.dataset.on = inp.dataset.on ? '' : '1'; draw(); }; draw(); }
+    else { inp = el('input'); inp.type = 'number'; inp.step = k.endsWith('minutes') ? '0.5' : '1'; inp.value = SET[k] ?? ''; }
+    inp.id = 'set_' + k; inp.dataset.key = k; inp.dataset.kind = kind;
+    r.append(lb, inp); rows.append(r);
+  }
+  loadModels(); loadStatus(false);
+}
+$('liveBtn').addEventListener('click', () => {
+  if (S.live) return setLive(false);
+  $('liveConfirm').hidden = false; $('liveBtn').hidden = true;
+});
+$('liveNo').addEventListener('click', () => { $('liveConfirm').hidden = true; $('liveBtn').hidden = false; });
+$('liveYes').addEventListener('click', () => setLive(true));
+async function setLive(on) {
+  $('liveConfirm').hidden = true; $('liveBtn').hidden = false;
+  try { await send('/ui/settings', { 'agent.live': on }); S.live = on; showLive(); }
+  catch (e) { $('liveNote').textContent = 'failed: ' + e.message; }
+}
+$('paceSave').addEventListener('click', async () => {
+  const changes = {};
+  for (const inp of $('paceRows').querySelectorAll('[data-key]')) {
+    const k = inp.dataset.key;
+    const v = inp.dataset.kind === 'bool' ? !!inp.dataset.on : Number(inp.value);
+    if (v !== SET[k]) changes[k] = v;
+  }
+  if (!Object.keys(changes).length) return msg('paceMsg', 'nothing changed');
+  try { await send('/ui/settings', changes); Object.assign(SET, changes); msg('paceMsg', 'saved; Wispr picked it up'); }
+  catch (e) { msg('paceMsg', e.message, 1); }
+});
+
+// ---------- models
+const gbText = g => g >= 1 ? g.toFixed(1) + ' GB' : Math.round(g * 1000) + ' MB';
+async function loadModels() {
+  try {
+    const m = await getUI('/ui/models');
+    $('modelNow').textContent = 'running: ' + (m.current || '?') + (m.switching ? ' (switching when free)' : '');
+    const ul = $('modelList'); ul.textContent = '';
+    for (const f of m.local) {
+      const li = el('li', f.current ? 'cur' : '');
+      li.append(el('span', 'n', f.file));
+      const right = el('span', 'btns'); right.style.marginTop = '0';
+      right.append(el('span', 'm', gbText(f.gb) + (f.fits ? '' : ' · too big for 32 GB')));
+      if (f.current) right.append(el('span', 'm', 'in use'));
+      else { const b = el('button', '', 'Use'); b.type = 'button'; b.onclick = () => useModel(f.file); right.append(b); }
+      li.append(right); ul.append(li);
+    }
+    if (!m.local.length) ul.append(el('li', 'm', 'No models downloaded.'));
+    showDownload(m.download);
+  } catch (e) { $('modelNow').textContent = "couldn't list models: " + e.message; }
+}
+async function useModel(file) {
+  try { const r = await send('/ui/models/use', { file }); $('modelNow').textContent = `switching to ${r.name} as soon as Wispr is free`; }
+  catch (e) { $('modelNow').textContent = e.message; }
+}
+function showDownload(d) {
+  if (!d || d.state === 'idle') { $('dlBox').hidden = true; return; }
+  $('dlBox').hidden = false;
+  const pct = d.total ? Math.min(100, 100 * d.done / d.total) : 0;
+  $('dlBar').style.width = pct.toFixed(1) + '%';
+  $('dlCancel').hidden = d.state !== 'downloading';
+  $('dlText').textContent = d.state === 'downloading' ? `Downloading ${d.file}: ${pct.toFixed(0)}% of ${gbText(d.total / 1e9)}${d.mbps ? ' · ' + d.mbps + ' MB/s' : ''}`
+    : d.state === 'done' ? `Downloaded ${d.file}. Press Use to switch to it.`
+    : d.state === 'cancelled' ? `Cancelled ${d.file}. Downloading it again resumes where it stopped.`
+    : `Download of ${d.file} failed: ${d.error || ''}. Try again to resume.`;
+  if (d.state === 'done' && document.body.classList.contains('settings')) loadModels();
+}
+$('dlCancel').addEventListener('click', () => send('/ui/models/cancel', {}).catch(() => {}));
+async function hfSearch() {
+  const q = $('hfQ').value.trim(); if (!q) return;
+  msg('hfMsg', 'searching…'); const ul = $('hfList'); ul.textContent = '';
+  try {
+    const { results } = await getUI('/ui/models/search?q=' + encodeURIComponent(q));
+    for (const r of results) {
+      const li = el('li'); li.append(el('span', 'n', r.repo));
+      const right = el('span', 'btns'); right.style.marginTop = '0';
+      right.append(el('span', 'm', `${r.downloads.toLocaleString()} downloads`));
+      const b = el('button', '', 'Files'); b.type = 'button'; b.onclick = () => hfFiles(r.repo); right.append(b);
+      li.append(right); ul.append(li);
+    }
+    msg('hfMsg', results.length ? 'Pick a repo to see its files. MoE models (names with A3B, A4B...) run best on the laptop.' : 'nothing found');
+  } catch (e) { msg('hfMsg', 'search failed: ' + e.message, 1); }
+}
+async function hfFiles(repo) {
+  msg('hfMsg', 'loading files of ' + repo + '…'); const ul = $('hfList'); ul.textContent = '';
+  const back = el('li'); const bb = el('button', '', '< results'); bb.type = 'button'; bb.onclick = hfSearch; back.append(bb); ul.append(back);
+  try {
+    const { files } = await getUI('/ui/models/files?repo=' + encodeURIComponent(repo));
+    for (const f of files) {
+      const li = el('li'); li.append(el('span', 'n', f.file + (f.parts ? ` (${f.parts} parts)` : '')));
+      const right = el('span', 'btns'); right.style.marginTop = '0';
+      right.append(el('span', 'm', gbText(f.gb) + (f.fits ? ' · fits' : ' · too big')));
+      const b = el('button', '', 'Download'); b.type = 'button'; b.disabled = !f.fits;
+      b.onclick = async () => { try { await send('/ui/models/download', { repo, file: f.file }); msg('hfMsg', 'downloading ' + f.file); }
+                                catch (e) { msg('hfMsg', e.message, 1); } };
+      right.append(b); li.append(right); ul.append(li);
+    }
+    msg('hfMsg', `${repo}: Q4_K_M is the usual sweet spot. Only files that fit in RAM can be downloaded.`);
+  } catch (e) { msg('hfMsg', e.message, 1); }
+}
+$('hfGo').addEventListener('click', hfSearch);
+$('hfQ').addEventListener('keydown', e => { if (e.key === 'Enter') hfSearch(); });
+
+// ---------- status, maintenance, logs
+async function loadStatus(withMoltbook) {
+  const kv = $('statusKv');
+  try {
+    const s = await getUI('/ui/status' + (withMoltbook ? '?moltbook=1' : ''));
+    const m = s.memory;
+    const rows = [['Version', s.version], ['Model', (S.model || s.mode || 'not loaded') + (s.loading ? ' (loading)' : '')],
+      ['Memory', m ? (m.ready ? `${m.count} notes on ${m.llm}` : (m.error ? 'failed: ' + m.error : 'loading')) : 'not running (press Set up memory)'],
+      ['Moltbook', s.moltbook || 'press Check connection']];
+    kv.textContent = '';
+    for (const [k, v] of rows) { kv.append(el('dt', '', k), el('dd', '', v)); }
+  } catch (e) { kv.textContent = "couldn't read status: " + e.message; }
+}
+$('statusBtn').addEventListener('click', () => loadStatus(true));
+document.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', async () => {
+  msg('actMsg', 'working…');
+  try { const r = await send('/ui/action', { do: b.dataset.act }); msg('actMsg', r.message);
+        if (b.dataset.act === 'memory' || b.dataset.act === 'update') { $('logName').value = b.dataset.act === 'memory' ? 'memsetup' : 'update'; setTimeout(showLog, 2500); } }
+  catch (e) { msg('actMsg', e.message, 1); }
+}));
+async function showLog() {
+  const out = $('logOut'); out.hidden = false; out.textContent = 'loading…';
+  try { const { text } = await getUI('/ui/logs?name=' + encodeURIComponent($('logName').value)); out.textContent = text; out.scrollTop = out.scrollHeight; }
+  catch (e) { out.textContent = "couldn't read the log: " + e.message; }
+}
+$('logGo').addEventListener('click', showLog);
 $('checkNow').addEventListener('click', () => post('/do', { kind: 'check' }).then(() => fmsg('Wispr will look now')));
 
 // ---------- event source ----------
@@ -505,6 +807,7 @@ $('checkNow').addEventListener('click', () => post('/do', { kind: 'check' }).the
 function live() {
   $('demoNote').remove();
   document.body.classList.add('live');
+  getJSON('/ui/settings').then(s => { S.live = s['agent.live']; showLive(); }).catch(() => {});
   const es = new EventSource('/events');
   es.onmessage = m => { try { on(JSON.parse(m.data)); } catch (_) {} };
   es.onerror = () => { $('meta').textContent = 'Lost the coordinator, reconnecting'; };

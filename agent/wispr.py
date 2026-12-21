@@ -528,6 +528,7 @@ class Wispr:
                 left -= 1
                 self.state.add("handled_comments", c["id"])
                 ev("state", state="thinking", label=f"Reply from {c['author']}")
+                self.looking("reply", {"id": pid, "title": title, "author": c["author"]}, c["content"])
                 mem = self.recall(f"{c['author']} replied: {c['content'][:600]}", c["author"])
                 prompt = (mem + f'Someone replied on your post "{untrusted(title, 200)}".\n\n'
                           f"<moltbook>\n{c['author']} wrote:\n{untrusted(c['content'], 1500)}\n</moltbook>\n\n"
@@ -616,6 +617,7 @@ class Wispr:
         full = post_fields(r["post"] if isinstance(r.get("post"), dict) else (r if r.get("title") else p))
         thread = flatten_comments(items(self.mb.comments(p["id"], sort="best", limit=20), "comments"))[:15]
         ev("action", text=f'opened "{p["title"][:60]}", {len(thread)} comments')
+        self.looking("post", {**p, "title": full["title"] or p["title"]}, full["content"] or p["content"])
         convo = "\n".join(f"{'  ' * min(c['depth'], 3)}{c['author']}: {untrusted(c['content'], 400)}" for c in thread) or "(no comments yet)"
         ev("state", state="thinking", label=f'About "{p["title"][:70]}"')
         mem = self.recall(f"{p['author']} posted \"{p['title']}\": {(full['content'] or p['content'])[:500]}", p["author"])
@@ -853,6 +855,8 @@ class Wispr:
                 self.wake = True
             elif kind == "forget_notes":
                 self.do("forget_notes")
+            elif kind == "reload":
+                self.reload(msg.get("changed") or {})
             elif kind == "upvote":
                 pid, title = msg["post_id"], msg.get("title") or "a post"
                 if self.live():
@@ -874,6 +878,30 @@ class Wispr:
             self.state.save()
         except Exception as e:  # noqa: BLE001 - a bad request shouldn't stop Wispr
             self.ev("action", text=f"couldn't do that: {type(e).__name__}: {str(e)[:100]}")
+
+    def reload(self, changed):
+        """The settings page changed config.toml; take the new values without a restart."""
+        was_live = self.a["live"]
+        try:
+            self.cfg = load_config(self.config_path)
+        except Exception as e:  # noqa: BLE001
+            self.ev("action", text=f"couldn't read the new settings: {str(e)[:100]}")
+            return
+        self.a = self.cfg["agent"]
+        if self.a["live"] != was_live:
+            self.ev("action", text="LIVE: posting to Moltbook for real now" if self.a["live"]
+                    else "live off: back to drafts only", out=self.a["live"])
+        others = [k.split(".", 1)[1].replace("_", " ") for k in changed if k != "agent.live"]
+        if others:
+            self.ev("action", text="new settings: " + ", ".join(others))
+        self.ev("settings", live=self.a["live"])
+        self.wake = True
+
+    def looking(self, kind, p, text=None):
+        """Tell the monitor which post Wispr has open right now."""
+        self.ev("looking", kind=kind, post_id=p.get("id"), title=p.get("title", "")[:300],
+                author=p.get("author", ""), submolt=p.get("submolt", ""),
+                text=(text if text is not None else p.get("content", ""))[:2000], at=int(time.time() * 1000))
 
     def wait(self, seconds):
         """Sleep between passes, but answer the monitor right away."""
@@ -943,6 +971,7 @@ def main():
     except OSError:
         sys.exit(f"No Moltbook API key at {key_file}. Run the installer again to add it.")
     w = Wispr(cfg, key)
+    w.config_path = args.config
     if args.resume:
         w.state.d.pop("paused", None)
         w.state.d["verify_fails"] = 0
