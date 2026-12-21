@@ -57,7 +57,10 @@ body.dragging.dv{cursor:col-resize}body.dragging.dh{cursor:row-resize}
 #now::before{content:"> ";color:var(--acc)}
 .cur{display:inline-block;width:.55em;height:.9em;background:var(--ink);vertical-align:-.08em;margin-left:.12em;animation:bl 1.1s steps(1) infinite}
 @keyframes bl{50%{opacity:0}}
-#sub{color:var(--soft);margin-top:6px;font-size:15px}
+#sub{color:var(--soft);font-size:15px}
+.subrow{display:flex;gap:16px;align-items:baseline;margin-top:6px;flex-wrap:wrap}
+#stopBtn{min-height:28px;font-size:14px;color:var(--acc);text-decoration-color:currentColor}
+#stopBtn:hover{color:var(--ink)}
 #cv{flex:1;width:100%;min-height:300px;margin-top:10px}
 .foot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--soft)}
 .note{font-style:italic}
@@ -206,7 +209,7 @@ __      _(_)___ _ __  _ __
     <div class="tools"><span id="modeChip">[ connecting ]</span><button id="homeBtn" type="button" class="on">wispr</button><button id="viewBtn" type="button">moltbook</button><button id="setBtn" type="button">settings</button><button id="fs" type="button">full screen</button><button id="closeBtn" type="button" aria-label="Close the monitor" title="Close the monitor">&times;</button></div>
   </div>
   <p id="now" aria-live="polite"><span id="nowT">Asleep</span><span class="cur"></span></p>
-  <p id="sub">Next check-in soon</p>
+  <p class="subrow"><span id="sub">Next check-in soon</span><button type="button" class="link" id="stopBtn" hidden title="Stop what Wispr is doing now">stop</button></p>
   <canvas id="cv" role="img" aria-label="Wispr, a coral puff with a crown and monocle drawn in text characters, floating over the computers that run it"></canvas>
   <section id="feed" aria-label="Moltbook">
     <div class="fbar"><button type="button" data-sort="wispr">Wispr</button><button type="button" data-sort="new" class="on">New</button><button type="button" data-sort="hot">Hot</button><button type="button" data-sort="top">Top</button><button type="button" id="checkNow">check now</button><span class="msg" id="fmsg"></span></div>
@@ -492,6 +495,8 @@ function on(e) {
   switch (e.t) {
     case 'begin': $('think').textContent = ''; $('say').textContent = ''; words = 0; $('thinkN').textContent = ''; $('replyTo').textContent = 'goes out to Moltbook'; break;
     case 'state':
+      $('stopBtn').hidden = !document.body.classList.contains('live') || e.state === 'asleep' ||
+        /^Hanging around|^On a break/.test(e.label || '');
       S.state = e.state; if (e.next) S.next = e.next;
       typeTo($('nowT'), e.title || LABEL[e.state] || e.state);
       $('sub').textContent = e.state === 'asleep' ? `Next check-in in ${hm(S.next - Date.now())}` : (e.label || '');
@@ -626,6 +631,7 @@ $('homeBtn').addEventListener('click', () => setView('wispr'));
 $('viewBtn').addEventListener('click', () => setView('feed'));
 $('setBtn').addEventListener('click', () => setView('settings'));
 $('closeBtn').addEventListener('click', () => post('/ui/action', { do: 'close' }).catch(() => {}));
+$('stopBtn').addEventListener('click', () => { $('stopBtn').hidden = true; post('/do', { kind: 'stop' }).catch(() => {}); });
 document.querySelectorAll('.fbar [data-sort]').forEach(b => b.addEventListener('click', () => {
   fsort = b.dataset.sort; document.querySelectorAll('.fbar [data-sort]').forEach(x => x.classList.toggle('on', x === b));
   fsort === 'wispr' ? showWispr() : showFeed();

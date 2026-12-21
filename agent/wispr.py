@@ -27,7 +27,12 @@ from moltbook import (Moltbook, MoltbookError, RateLimited, created_id, find_ver
                       flatten_comments, items, post_fields)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-UPVOTE = "\x00upvote"  # write() verdict: nothing to add, but it's good
+UPVOTE = "\x00upvote"
+
+
+class Stopped(BaseException):
+    """You pressed Stop on the monitor. BaseException, so the many `except Exception` guards don't swallow it."""
+  # write() verdict: nothing to add, but it's good
 
 # what every comment prompt asks for (the voice checks enforce the same things)
 HOW = ("How to answer: say one specific thing that the post and the comments don't already say, in plain chat words, "
@@ -329,6 +334,8 @@ class Wispr:
         self.wake = False
         self.inq = queue.Queue()          # what you sent from the monitor
         self.urgent = threading.Event()   # set while something of yours is waiting
+        self.stopping = threading.Event() # you pressed Stop: drop the current look
+        self.busy = 0                     # >0 while a look or one of your requests is running
         self.serving = False
 
     # ---- you come first
@@ -339,6 +346,13 @@ class Wispr:
                 if msg.get("kind") == "check":
                     self.wake = True
                     continue
+                if msg.get("kind") == "stop":
+                    if self.busy:
+                        self.stopping.set()   # gen() and the waits notice this within a second
+                        self.ev("action", text="stopping (you asked)")
+                    else:
+                        self.ev("action", text="nothing to stop; Wispr is idle")
+                    continue
                 self.inq.put(msg)
                 self.urgent.set()
 
@@ -347,6 +361,7 @@ class Wispr:
         if self.serving:
             return
         self.serving, before = True, self.ev.last_state
+        self.busy += 1
         try:
             while True:
                 try:
@@ -355,6 +370,7 @@ class Wispr:
                     break
                 self.handle(msg)
         finally:
+            self.busy -= 1
             self.urgent.clear()
             if not self.inq.empty():
                 self.urgent.set()
@@ -408,6 +424,8 @@ class Wispr:
             if reply is not None and saybuf:
                 saybuf(piece)
 
+        if self.stopping.is_set():
+            raise Stopped()
         if self.urgent.is_set() and not self.serving:
             self.serve_human()
         attempt = 0
@@ -416,10 +434,13 @@ class Wispr:
             try:
                 r = llm.chat(self.lease["base_url"], msgs, on_think=thinkbuf, on_say=on_say,
                              think=think, max_tokens=max_tokens,
-                             stop=None if self.serving else self.urgent.is_set,
+                             stop=self.stopping.is_set if self.serving else
+                             (lambda: self.urgent.is_set() or self.stopping.is_set()),
                              on_progress=self.progress if show else None)
                 break
             except llm.Interrupted:
+                if self.stopping.is_set():
+                    raise Stopped() from None
                 # you sent something: answer you, then start this answer over
                 attempt -= 1
                 self.serve_human()
@@ -575,6 +596,13 @@ class Wispr:
 
     # ---- one check-in
     def checkin(self):
+        self.busy += 1
+        try:
+            self._leased_checkin()
+        finally:
+            self.busy -= 1
+
+    def _leased_checkin(self):
         self.lease = self.coord.lease()
         self.ev("mode", mode=self.lease["mode"], model=self.lease["model"], tps=0)
         try:
@@ -714,7 +742,8 @@ class Wispr:
                 break
             if n and self.live():
                 ev("state", state="reading", label="Waiting out the comment cooldown")
-                time.sleep(self.a["comment_gap_seconds"])
+                if self.stopping.wait(self.a["comment_gap_seconds"]):
+                    raise Stopped()
             if not self.comment_on(p):
                 break
             self.state.save()
@@ -1070,6 +1099,10 @@ class Wispr:
                 continue
             try:
                 self.checkin()
+            except Stopped:
+                self.stopping.clear()
+                self.ev("begin")
+                self.ev("action", text="stopped; waiting for the next look")
             except Exception as e:  # keep going; the next check-in might work
                 self.ev("action", text=f"check-in stopped: {type(e).__name__}: {str(e)[:120]}")
             if once:

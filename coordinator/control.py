@@ -144,15 +144,21 @@ def drafts(cfg, limit=60):
 def tail(name, lines=80):
     if name not in LOGS:
         raise ValueError("unknown log")
-    p = os.path.join(W, "logs", name + ".log")
-    try:
-        with open(p, "rb") as f:
-            f.seek(0, 2)
-            f.seek(max(0, f.tell() - 64_000))
-            text = f.read().decode("utf-8-sig", "replace").replace("\ufeff", "")
-    except OSError:
-        return "(no log yet)"
-    return "\n".join(text.splitlines()[-lines:])
+    # the updater moves to its own process when started from here, so "update" is three files
+    files = ["update", "update-run", "update-run.err"] if name == "update" else [name]
+    parts = []
+    for n in files:
+        p = os.path.join(W, "logs", n + ".log")
+        try:
+            with open(p, "rb") as f:
+                f.seek(0, 2)
+                f.seek(max(0, f.tell() - 64_000))
+                text = f.read().decode("utf-8-sig", "replace").replace("\ufeff", "").strip()
+        except OSError:
+            continue
+        if text:
+            parts.append((f"--- {n}.log\n" if len(files) > 1 else "") + "\n".join(text.splitlines()[-lines:]))
+    return "\n\n".join(parts) or "(no log yet)"
 
 
 def version():
