@@ -24,6 +24,7 @@ main{height:100%;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1f
 p,h2,ul{margin:0}
 button{font:500 14px var(--mono);color:var(--ink);background:none;border:1px solid var(--ink);border-radius:0;min-height:44px;padding:0 14px;cursor:pointer}
 button:hover{background:var(--ink);color:var(--bg)}
+button:disabled{border-color:var(--line);color:var(--line);cursor:not-allowed;background:none}
 button:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
 
 #stage{display:flex;flex-direction:column;padding:clamp(16px,2.4vw,32px);border-right:1px solid var(--line);min-height:0}
