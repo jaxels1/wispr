@@ -13,12 +13,13 @@ $version = $null; $tmp = $null
 if ($Source) { $src = $Source; $version = $Version; $tmp = $Temp; $FromGitHub = $false }  # handed over from an older updater
 if ($FromGitHub) {
   Write-Host "Checking GitHub ($Repo)"
-  $sha = (& curl.exe -fsSL -H "Accept: application/vnd.github.sha" "https://api.github.com/repos/$Repo/commits/$Branch")
+  $sha = (& curl.exe -fsSL -H "Accept: application/vnd.github.sha" "https://api.github.com/repos/$Repo/commits/${Branch}?nocache=$([DateTime]::UtcNow.Ticks)" -H "Cache-Control: no-cache")
   if ($LASTEXITCODE -ne 0 -or -not $sha) { throw "Couldn't reach GitHub. Is the ThinkPad online?" }
   $sha = ($sha | Out-String).Trim()
   $version = $sha.Substring(0, 7)
   $have = if (Test-Path "$W\data\version.txt") { (Get-Content "$W\data\version.txt" -Raw).Trim() } else { '' }
-  if ($have -eq $version -and -not $Force) { Write-Host "Already up to date ($version)."; Start-Sleep 3; return }
+  $memOk = Test-Path "$W\models\memory\Phi-3.5-mini-instruct-int4-cw-ov\.done"
+  if ($have -eq $version -and $memOk -and -not $Force) { Write-Host "Already up to date ($version)."; Start-Sleep 3; return }
   $tmp = Join-Path $env:TEMP ("wispr-update-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
   New-Item -ItemType Directory $tmp | Out-Null
   & curl.exe -fsSL -o "$tmp\wispr.zip" "https://codeload.github.com/$Repo/zip/$sha"
