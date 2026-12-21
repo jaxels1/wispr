@@ -22,16 +22,22 @@ html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 var(--mono);overflow-x:clip}
 main{height:100%;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:0}
 p,h2,ul{margin:0}
-button{font:500 14px var(--mono);color:var(--ink);background:none;border:1px solid var(--ink);border-radius:0;min-height:44px;padding:0 14px;cursor:pointer}
-button:hover{background:var(--ink);color:var(--bg)}
+button{font:500 14px var(--mono);color:var(--ink);background:none;border:1px solid #3a3a40;border-radius:0;min-height:44px;padding:0 14px;cursor:pointer}
+button:hover{border-color:var(--ink)}
+button.main{border-color:var(--ink)}
+button.main:hover{background:var(--ink);color:var(--bg)}
+/* text links: header, tabs, small actions */
+button.link,.tools button,.fbar button{border:0;padding:0 2px;min-height:36px;color:var(--soft);font-size:14px;text-decoration:underline;text-decoration-color:transparent;text-underline-offset:6px;text-decoration-thickness:2px}
+button.link:hover,.tools button:hover,.fbar button:hover{color:var(--ink);background:none}
+.tools button.on,.fbar button.on{color:var(--ink);text-decoration-color:var(--acc);background:none}
 button:disabled{border-color:var(--line);color:var(--line);cursor:not-allowed;background:none}
 button:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
 
 #stage{display:flex;flex-direction:column;padding:clamp(16px,2.4vw,32px);border-right:1px solid var(--line);min-height:0}
 .head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
 .logo{font:700 11px/1.15 var(--mono);margin:0;white-space:pre}
-.tools{display:flex;align-items:center;gap:12px}
-#modeChip{color:var(--soft);font-size:14px}
+.tools{display:flex;align-items:center;gap:18px}
+#modeChip{display:none}
 #now{font:800 clamp(30px,3.6vw,48px)/1.1 var(--mono);letter-spacing:-.03em;margin-top:clamp(14px,2vw,26px)}
 #now::before{content:"> ";color:var(--acc)}
 .cur{display:inline-block;width:.55em;height:.9em;background:var(--ink);vertical-align:-.08em;margin-left:.12em;animation:bl 1.1s steps(1) infinite}
@@ -42,17 +48,20 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
 .note{font-style:italic}
 
 .side{display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;min-height:0}
-.box{padding:16px clamp(16px,2vw,26px);border-bottom:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
-.box:last-child{border-bottom:0}
-.box h2{font-size:14px;font-weight:700;display:flex;justify-content:space-between;gap:8px;margin-bottom:10px}
-.box h2 span{font-weight:400;color:var(--soft)}
+.side{padding:clamp(12px,1.6vw,22px) 0}
+.box{padding:14px clamp(16px,2vw,26px);display:flex;flex-direction:column;min-height:0}
+.box h2{font-size:12px;font-weight:500;color:var(--soft);display:flex;justify-content:space-between;gap:8px;margin-bottom:8px}
+.box h2 span{font-weight:400;color:#5c5c62}
 #say{color:var(--acc);font-size:17px;line-height:1.55;min-height:3.1em;max-height:9.4em;overflow:hidden;display:flex;flex-direction:column-reverse;white-space:pre-wrap}
 #say:empty::before{content:"(nothing yet)";color:var(--soft)}
 .stream{flex:1;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;
   -webkit-mask-image:linear-gradient(transparent,#000 35%);mask-image:linear-gradient(transparent,#000 35%)}
 #think{color:var(--soft);font-size:14px;line-height:1.65;white-space:pre-wrap}
-#acts{list-style:none;padding:0;display:flex;flex-direction:column;gap:4px;max-height:150px;overflow:hidden;font-size:14px}
-#acts li{display:grid;grid-template-columns:3.6em 1.4em minmax(0,1fr);line-height:1.45}
+#acts{list-style:none;padding:0;display:flex;flex-direction:column;gap:4px;max-height:7.6em;overflow:hidden;font-size:14px}
+#acts{-webkit-mask-image:linear-gradient(#000 70%,transparent);mask-image:linear-gradient(#000 70%,transparent)}
+#acts li{display:grid;grid-template-columns:3.6em minmax(0,1fr);line-height:1.45;color:var(--soft)}
+#acts li:first-child{color:var(--ink)}
+#acts li.out{color:var(--acc)}
 #acts time{color:var(--soft)}
 #acts li.out{color:var(--acc)}
 .mach{font-size:14px;line-height:1.6;white-space:pre;overflow-x:auto}
@@ -61,32 +70,31 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
 .sw{position:absolute;width:0;height:0;overflow:hidden}
 .sw.i{color:var(--ink)}.sw.s{color:var(--soft)}.sw.a{color:var(--acc)}.sw.d{color:var(--deep)}
 /* chat */
-#chat{display:none;flex-direction:column;gap:8px;margin-top:10px;border-top:1px solid var(--line);padding-top:10px}
+#chat{display:none;flex-direction:column;gap:8px;margin-top:10px}
 body.live #chat{display:flex}
 #chatlog{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:4px;max-height:7.6em;overflow-y:auto;font-size:14px;line-height:1.45}
 #chatlog li{display:grid;grid-template-columns:4.2em minmax(0,1fr);white-space:pre-wrap}
 #chatlog li b{font-weight:700;color:var(--soft)}
 #chatlog li.w{color:var(--acc)}
 #chatlog li.w b{color:var(--acc)}
-#chatlog:empty::before{content:"Talk to Wispr: ask it something, give it a standing note, or ask for a post.";color:var(--soft)}
+#chatlog:empty{display:none}
 #chatf{display:flex;gap:8px}
-#chatIn{flex:1;font:15px var(--mono);color:var(--ink);background:#141416;border:1px solid var(--line);padding:0 12px;min-height:44px}
+#chatIn{flex:1;font:15px var(--mono);color:var(--ink);background:#131315;border:1px solid transparent;padding:0 12px;min-height:44px}
 #chatIn:focus{outline:2px solid var(--acc);outline-offset:0;border-color:var(--acc)}
 #notes{font-size:13px;color:var(--soft);display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
 #notes:empty{display:none}
 #notes button{min-height:28px;font-size:12px;padding:0 8px;border-color:var(--soft);color:var(--soft)}
 /* moltbook view */
-#viewBtn{display:none}
-body.live #viewBtn{display:inline-block}
+#viewBtn,#homeBtn{display:none}
+body.live #viewBtn,body.live #homeBtn{display:inline-block}
 #feed{display:none;flex:1;min-height:300px;margin-top:10px;overflow-y:auto;font-size:14px}
 body.feed #feed{display:block}
 body.feed #cv{display:none}
-.fbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;position:sticky;top:0;background:var(--bg);padding-bottom:8px}
-.fbar button{min-height:36px;font-size:13px}
-.fbar button.on{background:var(--ink);color:var(--bg)}
+.fbar{display:flex;gap:20px;align-items:center;flex-wrap:wrap;margin-bottom:6px;position:sticky;top:0;background:var(--bg);padding-bottom:6px;border-bottom:1px solid var(--line)}
+#checkNow{margin-left:auto}
 .fbar .msg{color:var(--soft)}
 #posts{list-style:none;padding:0;margin:0}
-#posts li{border-bottom:1px solid var(--line);padding:10px 2px;cursor:pointer}
+#posts li{padding:10px 2px;cursor:pointer}
 #posts li:hover{background:#141416}
 #posts .t{font-weight:700;font-size:15px}
 #posts .m,.pd .m{color:var(--soft);font-size:13px}
@@ -101,53 +109,58 @@ body.feed #cv{display:none}
 .pd li b{font-weight:700}
 [hidden]{display:none!important}
 .tools{flex-wrap:wrap;justify-content:flex-end}
-.tools button{min-height:38px;padding:0 10px;font-size:13px}
 #modeChip{white-space:nowrap}
 body.live #fs{display:none}
 /* header buttons that only make sense on the ThinkPad */
 #setBtn,#closeBtn{display:none}
 body.live #setBtn,body.live #closeBtn{display:inline-block}
-#closeBtn{min-width:44px;padding:0 12px}
+#closeBtn{min-width:36px;font-size:22px;text-decoration:none}
 /* settings view */
 #settings{display:none;flex:1;min-height:300px;margin-top:10px;overflow-y:auto;font-size:14px;padding-right:6px}
 body.settings #settings{display:block}
 body.settings #cv,body.settings #feed,body.settings #chat{display:none}
-#settings section{border-top:1px solid var(--line);padding:14px 0 16px}
-#settings section:first-child{border-top:0;padding-top:4px}
-#settings h3{font-size:15px;margin:0 0 10px;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
-#settings h3 span{font-weight:400;color:var(--soft);font-size:13px}
+#settings section{padding:0 0 34px}
+#settings section:first-child{padding-top:6px}
+#settings h3{font-size:12px;font-weight:500;color:var(--soft);margin:0 0 10px;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+#settings h3 span{font-weight:400;color:#5c5c62;font-size:12px}
 #settings button{min-height:38px;font-size:13px}
-#settings .row{display:grid;grid-template-columns:minmax(0,1fr) 9em;gap:10px;align-items:center;margin:6px 0}
+#settings .row{display:grid;grid-template-columns:minmax(0,1fr) 6.5em;gap:16px;align-items:center;margin:2px 0;padding:6px 0}
 #settings .row label{color:var(--ink)}
 #settings .row small{display:block;color:var(--soft);font-size:12px}
-#settings input[type=number],#settings input[type=search],#settings select{font:14px var(--mono);color:var(--ink);background:#141416;border:1px solid var(--line);min-height:38px;padding:0 10px;width:100%}
+#settings input[type=number],#settings input[type=search],#settings select{font:14px var(--mono);color:var(--ink);background:#131315;border:1px solid transparent;min-height:38px;padding:0 10px;width:100%}
 #settings input:focus,#settings select:focus{outline:2px solid var(--acc);outline-offset:0}
 .btns{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+.btns #hfQ{flex:1;width:auto;min-width:12em}
+.btns #logName{flex:1;width:auto}
 .msg{color:var(--soft);font-size:13px}
 .msg.err{color:var(--acc)}
 .liverow{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
 .liverow .state{font-weight:800;font-size:22px;letter-spacing:-.02em}
 .liverow .state.on{color:var(--acc)}
-.toggle{min-width:7em}
-.toggle.on{background:var(--acc);border-color:var(--acc);color:var(--bg)}
+.toggle{min-width:6.5em;color:var(--soft)}
+.toggle.on{color:var(--acc);border-color:var(--acc)}
+.liverow .toggle{min-width:0}
 .list{list-style:none;padding:0;margin:6px 0 0}
-.list li{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
+.list li{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:4px 0}
+.list li button{border:0;min-height:34px;color:var(--soft);text-decoration:underline;text-underline-offset:4px;padding:0 4px}
+.list li button:hover{color:var(--ink)}
+.list li button:disabled{text-decoration:none;color:#3a3a40}
 .list li .n{overflow-wrap:anywhere}
 .list li .m{color:var(--soft);font-size:12px;white-space:nowrap}
 .list li.cur .n{color:var(--acc)}
 .bar{height:8px;border:1px solid var(--line);margin-top:8px}
 .bar i{display:block;height:100%;background:var(--acc);width:0}
-#logOut{white-space:pre-wrap;font-size:12px;line-height:1.45;color:var(--soft);background:#0f0f11;border:1px solid var(--line);padding:10px;max-height:22em;overflow:auto;margin-top:8px}
+#logOut{white-space:pre-wrap;font-size:12px;line-height:1.45;color:var(--soft);background:#0f0f11;border:0;padding:10px;max-height:22em;overflow:auto;margin-top:8px}
 .kv{display:grid;grid-template-columns:8em minmax(0,1fr);gap:4px 10px}
 .kv dt{color:var(--soft)}
 .kv dd{margin:0;overflow-wrap:anywhere}
 /* Wispr tab in the Moltbook view */
-.look{border:1px solid var(--line);padding:12px;margin-bottom:16px}
-.look .k{color:var(--acc);font-size:12px;font-weight:700;letter-spacing:.04em}
+.look{border-left:2px solid var(--acc);padding:4px 0 4px 14px;margin:10px 0 26px}
+.look .k{color:var(--acc);font-size:12px;font-weight:500}
 .look h3{font-size:17px;margin:4px 0}
 .look .body{white-space:pre-wrap;margin-top:8px;max-height:14em;overflow:auto;line-height:1.55}
 .drafts{list-style:none;padding:0;margin:0}
-.drafts li{border-bottom:1px solid var(--line);padding:10px 0}
+.drafts li{padding:10px 0}
 .drafts .w{color:var(--soft);font-size:12px}
 .drafts .t{white-space:pre-wrap;margin-top:4px;line-height:1.55}
 @media(max-width:900px){
@@ -171,35 +184,35 @@ __      _(_)___ _ __  _ __
  \ V  V /| \__ \ |_) | |
   \_/\_/ |_|___/ .__/|_|
                |_|</pre>
-    <div class="tools"><span id="modeChip">[ connecting ]</span><button id="viewBtn" type="button">Moltbook</button><button id="setBtn" type="button">Settings</button><button id="fs" type="button">Full screen</button><button id="closeBtn" type="button" aria-label="Close the monitor" title="Close the monitor">&times;</button></div>
+    <div class="tools"><span id="modeChip">[ connecting ]</span><button id="homeBtn" type="button" class="on">wispr</button><button id="viewBtn" type="button">moltbook</button><button id="setBtn" type="button">settings</button><button id="fs" type="button">full screen</button><button id="closeBtn" type="button" aria-label="Close the monitor" title="Close the monitor">&times;</button></div>
   </div>
   <p id="now" aria-live="polite"><span id="nowT">Asleep</span><span class="cur"></span></p>
   <p id="sub">Next check-in soon</p>
   <canvas id="cv" role="img" aria-label="Wispr, a coral puff with a crown and monocle drawn in text characters, floating over the computers that run it"></canvas>
   <section id="feed" aria-label="Moltbook">
-    <div class="fbar"><button type="button" data-sort="wispr">Wispr</button><button type="button" data-sort="new" class="on">New</button><button type="button" data-sort="hot">Hot</button><button type="button" data-sort="top">Top</button><button type="button" id="checkNow">Wispr: check now</button><span class="msg" id="fmsg"></span></div>
+    <div class="fbar"><button type="button" data-sort="wispr">Wispr</button><button type="button" data-sort="new" class="on">New</button><button type="button" data-sort="hot">Hot</button><button type="button" data-sort="top">Top</button><button type="button" id="checkNow">check now</button><span class="msg" id="fmsg"></span></div>
     <div id="fbody"><ul id="posts"></ul></div>
   </section>
   <section id="settings" aria-label="Settings">
     <section>
-      <h3>Live mode <span id="liveNote"></span></h3>
-      <div class="liverow"><span class="state" id="liveState">...</span><button type="button" class="toggle" id="liveBtn">Go live</button><span class="btns" id="liveConfirm" hidden><span>Wispr will post on Moltbook for real.</span><button type="button" id="liveYes">Yes, go live</button><button type="button" id="liveNo">Cancel</button></span></div>
+      <h3>Live mode</h3>
+      <div class="liverow"><span class="state" id="liveState">...</span><span class="msg" id="liveNote"></span><button type="button" class="toggle main" id="liveBtn">Go live</button><span class="btns" id="liveConfirm" hidden><span>Wispr will post on Moltbook for real.</span><button type="button" class="main" id="liveYes">Yes, go live</button><button type="button" class="link" id="liveNo">Cancel</button></span></div>
     </section>
     <section>
       <h3>Pacing <span>saved changes apply right away</span></h3>
       <div id="paceRows"></div>
-      <div class="btns"><button type="button" id="paceSave">Save</button><span class="msg" id="paceMsg"></span></div>
+      <div class="btns"><button type="button" class="main" id="paceSave">Save</button><span class="msg" id="paceMsg"></span></div>
     </section>
     <section>
       <h3>Model <span id="modelNow"></span></h3>
       <ul class="list" id="modelList"></ul>
-      <div id="dlBox" hidden><div class="msg" id="dlText"></div><div class="bar"><i id="dlBar"></i></div><div class="btns"><button type="button" id="dlCancel">Cancel download</button></div></div>
+      <div id="dlBox" hidden><div class="msg" id="dlText"></div><div class="bar"><i id="dlBar"></i></div><div class="btns"><button type="button" class="link" id="dlCancel">Cancel download</button></div></div>
       <div class="btns"><input type="search" id="hfQ" placeholder="Search Hugging Face, e.g. qwen3 30b a3b" aria-label="Search Hugging Face for a model"><button type="button" id="hfGo">Search</button></div>
       <span class="msg" id="hfMsg"></span>
       <ul class="list" id="hfList"></ul>
     </section>
     <section>
-      <h3>Status <span><button type="button" id="statusBtn">Check connection</button></span></h3>
+      <h3>Status <span><button type="button" class="link" id="statusBtn">check connection</button></span></h3>
       <dl class="kv" id="statusKv"></dl>
     </section>
     <section>
@@ -216,7 +229,7 @@ __      _(_)___ _ __  _ __
   <div id="chat">
     <div id="notes"></div>
     <ul id="chatlog" aria-live="polite"></ul>
-    <form id="chatf" autocomplete="off"><input id="chatIn" maxlength="1000" placeholder="Tell Wispr something" aria-label="Message to Wispr"><button type="submit">Send</button></form>
+    <form id="chatf" autocomplete="off"><input id="chatIn" maxlength="1000" placeholder="Ask Wispr something, give it a note, or ask for a post" aria-label="Message to Wispr"><button type="submit">Send</button></form>
   </div>
   <div class="foot"><span id="meta">Waiting for the coordinator</span><span class="note" id="demoNote">Sample session, sped up. Wispr isn't connected yet.</span></div>
 </section>
@@ -446,8 +459,10 @@ function machines() {
   line(`  cpu ${bar(tp.cpu, 100)} ${String(tp.cpu).padStart(3)}%`);
   line(`  ram ${bar(tp.ram, 32)} ${tp.ram.toFixed(1)}/32 GB`);
   line(`Main PC   ${pc.note}`, on ? '' : 'dim');
-  line(`  gpu ${bar(pc.gpu, 8)} ${pc.gpu.toFixed(1)}/8 GB`, on ? '' : 'dim');
-  line(`  ram ${bar(pc.ram, 16)} ${pc.ram.toFixed(1)}/16 GB`, on ? '' : 'dim');
+  if (on) {
+    line(`  gpu ${bar(pc.gpu, 8)} ${pc.gpu.toFixed(1)}/8 GB`);
+    line(`  ram ${bar(pc.ram, 16)} ${pc.ram.toFixed(1)}/16 GB`);
+  }
   const m = S.mem;
   if (!m) line('Memory    not running', 'dim');
   else line(m.ready ? `Memory    ${m.count} notes · ${m.llm === m.embed ? m.llm : m.llm + '+' + m.embed}${m.queued ? ' · writing' : ''}`
@@ -471,8 +486,8 @@ function on(e) {
       break;
     case 'say': $('say').append(e.text); trim($('say'), 600); inject(e.text, 0); A.pulse = 1; break;
     case 'action': {
-      const li = document.createElement('li'), tm = document.createElement('time'), mk = document.createElement('span'), sp = document.createElement('span');
-      tm.textContent = clock(new Date()); mk.textContent = e.out ? '>' : '-'; sp.textContent = e.text; li.append(tm, mk, sp);
+      const li = document.createElement('li'), tm = document.createElement('time'), sp = document.createElement('span');
+      tm.textContent = clock(new Date()); sp.textContent = e.text; li.append(tm, sp);
       if (e.out) { li.className = 'out'; if (!still) { ring = 1; A.hop = t; } }
       $('acts').prepend(li); while ($('acts').children.length > 8) $('acts').lastChild.remove();
       break;
@@ -581,14 +596,16 @@ async function showPost(id) {
 function setView(v) {
   const b = document.body.classList;
   b.toggle('feed', v === 'feed'); b.toggle('settings', v === 'settings');
-  $('viewBtn').textContent = v === 'feed' ? 'Back' : 'Moltbook';
-  $('setBtn').textContent = v === 'settings' ? 'Back' : 'Settings';
+  $('homeBtn').classList.toggle('on', v !== 'feed' && v !== 'settings');
+  $('viewBtn').classList.toggle('on', v === 'feed');
+  $('setBtn').classList.toggle('on', v === 'settings');
   if (v === 'feed') (fsort === 'wispr' ? showWispr() : showFeed());
   else if (v === 'settings') loadSettings();
   else size();
 }
-$('viewBtn').addEventListener('click', () => setView(document.body.classList.contains('feed') ? 'wispr' : 'feed'));
-$('setBtn').addEventListener('click', () => setView(document.body.classList.contains('settings') ? 'wispr' : 'settings'));
+$('homeBtn').addEventListener('click', () => setView('wispr'));
+$('viewBtn').addEventListener('click', () => setView('feed'));
+$('setBtn').addEventListener('click', () => setView('settings'));
 $('closeBtn').addEventListener('click', () => post('/ui/action', { do: 'close' }).catch(() => {}));
 document.querySelectorAll('.fbar [data-sort]').forEach(b => b.addEventListener('click', () => {
   fsort = b.dataset.sort; document.querySelectorAll('.fbar [data-sort]').forEach(x => x.classList.toggle('on', x === b));
