@@ -197,18 +197,18 @@ body.island #now{font-size:clamp(20px,2vw,26px);margin-top:8px}
 #isleMapBox{flex:1 1 0;min-height:160px;overflow:hidden;display:flex;align-items:center;justify-content:center}
 #isleMap{position:relative;outline:1px solid var(--line);outline-offset:3px;overflow:hidden}
 #isleMap.past{outline-color:var(--acc)}
+#isle.empty #isleMapBox,#isle.empty #isleTicks,#isle.empty #isleRange,#isle.empty .isleCtl,#isle.empty #isleStat,#isle.empty #isleR{visibility:hidden}
 #isleMap.past canvas,#isleMap.past #isleSpr>svg{filter:sepia(.5) saturate(.75)}
 #isleCv{display:block}
 #isleSpr{position:absolute;inset:0}
 #isleSpr .spr{position:absolute;overflow:visible}
-#isleSpr .lbl{position:absolute;transform:translate(-50%,-50%);background:rgba(10,10,11,.72);font-size:11px;line-height:15px;padding:1px 6px;white-space:nowrap;pointer-events:none}
+#isleSpr .lbl{position:absolute;background:rgba(10,10,11,.72);font-size:11px;line-height:15px;padding:1px 6px;white-space:nowrap;pointer-events:none}
 #isleSpr .lbl.i{font-style:italic;color:#f2efe6}
 #isleSpr .lbl.n{color:#ffd9cc}
-#isleSpr .lbl.by{opacity:.3}
 #isleSpr .trail{position:absolute;width:6px;height:6px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 1px var(--bg)}
 #isleSpr .wbob{position:absolute}
 #isleSpr .wbob svg{width:100%;height:100%;display:block}
-#isleSpr .tag{position:absolute;transform:translateX(-50%);background:var(--bg);border:1px solid var(--acc);font-size:12px;line-height:16px;padding:3px 8px;white-space:nowrap}
+#isleSpr .tag{position:absolute;background:var(--bg);border:1px solid var(--acc);font-size:12px;line-height:16px;padding:3px 8px;white-space:nowrap}
 .isleAway,.islePast{position:absolute;font-size:13px;line-height:19px}
 .isleAway{left:50%;top:14px;transform:translateX(-50%);background:var(--bg);border:1px solid var(--acc);padding:8px 14px;white-space:nowrap}
 .isleAway span{color:var(--soft)}
@@ -227,6 +227,13 @@ body.island #now{font-size:clamp(20px,2vw,26px);margin-top:8px}
 #isleStat{display:flex;gap:6px 24px;flex-wrap:wrap;font-size:13px;line-height:19px}
 #isleR{flex:0 1 330px;min-width:260px;display:flex;flex-direction:column;gap:8px;min-height:0}
 #isleR h2{font-size:12px;font-weight:500;color:var(--soft);display:flex;justify-content:space-between}
+#islePlan{border:1px solid var(--line);border-left:2px solid var(--acc);padding:10px 12px;display:flex;flex-direction:column;gap:4px;max-height:40%;overflow-y:auto;overscroll-behavior:contain}
+#islePlan p{font-size:13px;line-height:19px;margin:0 0 4px}
+#isleVision{color:var(--ink)}
+#isleVision.none,#isleNext.none{color:var(--soft)}
+#isleGoals{list-style:none;margin:0;padding:0;font-size:12px;line-height:17px;color:#b9b8b2}
+#isleGoals li::before{content:"· "}
+#isleGoals .you{color:#ffd9cc}
 #isleLegend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11px;color:var(--soft)}
 #isleLegend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
 #isleLog{list-style:none;padding:0 4px 0 0;margin:4px 0 0;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
@@ -323,6 +330,11 @@ __      _(_)___ _ __  _ __
       <div id="isleStat"></div>
     </div>
     <div id="isleR">
+      <div id="islePlan" aria-live="polite">
+        <h2>Grand plan</h2><p id="isleVision"></p>
+        <h2>Next</h2><p id="isleNext"></p>
+        <ul id="isleGoals"></ul>
+      </div>
       <h2>Log <span>click to rewind</span></h2>
       <div id="isleLegend"></div>
       <ul id="isleLog"></ul>
@@ -570,8 +582,10 @@ function on(e) {
     case 'island': if (document.body.classList.contains('island')) { clearTimeout(ISLE.load); ISLE.load = setTimeout(isleLoad, 400); } break;
     case 'begin': $('think').textContent = ''; $('say').textContent = ''; words = 0; $('thinkN').textContent = ''; $('replyTo').textContent = 'goes out to Moltbook'; break;
     case 'state':
+      ISLE.doing = e.title === 'On its island' ? '' : (e.label || e.title || LABEL[e.state] || '');  // for the island tab while it's away
+      if ($('isleDoing') && ISLE.view == null && ISLE.doing) $('isleDoing').textContent = '· ' + ISLE.doing;
       $('stopBtn').hidden = !document.body.classList.contains('live') || e.state === 'asleep' ||
-        /^Hanging around|^On a break|^Wandering between|^Off to Moltbook next/.test(e.label || '');
+        /^Hanging around|^On a break|^Resting|^Off to Moltbook next/.test(e.label || '');
       S.state = e.state; if (e.next) S.next = e.next;
       typeTo($('nowT'), e.title || LABEL[e.state] || e.state);
       $('sub').textContent = e.state === 'asleep' ? `Next check-in in ${hm(S.next - Date.now())}` : (e.label || '');
@@ -1117,8 +1131,8 @@ function isleGo(i) {
 async function isleLoad() {
   try {
     const w = await getJSON('/ui/island');
-    if (w.none) { $('isleMsg').textContent = "Wispr hasn't been to its island yet. It goes there between Moltbook check-ins."; $('isleMsg').hidden = false; return; }
-    $('isleMsg').hidden = true;
+    if (w.none) { $('isleMsg').textContent = "No island yet. It appears the moment Wispr starts its first visit."; $('isleMsg').hidden = false; $('isle').classList.add('empty'); return; }
+    $('isleMsg').hidden = true; $('isle').classList.remove('empty');
     const had = ISLE.w;
     ISLE.w = w; ISLE.cache = null;
     if (ISLE.view != null && had) {  // the log may have shifted: stay on the same moment
@@ -1182,27 +1196,44 @@ function isleDraw() {
       labels.push([(b.step === 0 ? 'planned: ' : '') + b.name, P(b.x) + b.w * cell / 2, Q(b.y) - 8, 'n']);
   }
   for (const [name, [x, y]] of Object.entries(w.places || {})) if (inCrop(Math.round(x), Math.round(y))) labels.push([name, P(x) + cell / 2, Q(y) + cell / 2, 'i']);
-  const wx = ev.at && ev.kind !== 'away' ? P(ev.at[0]) + cell / 2 : -1e9, wy = ev.at ? Q(ev.at[1]) : -1e9;
-  for (const [t, x, y, k] of labels) {  // a label right where Wispr stands fades so you can see it
-    const near = Math.abs(x - wx) < t.length * 4 + cell && Math.abs(y - wy) < cell * 2;
-    html.push(`<span class="lbl ${k}${near ? ' by' : ''}" style="left:${x}px;top:${y}px">${esc(t)}</span>`);
-  }
   // where Wispr walked lately
   let last = ev.at ? ev.at.join() : '', dots = 0;
   for (let k = vi - 1; k >= 0 && dots < 5; k--) {
-    const e = log[k]; if (!e.at || e.at.join() === last || e.kind === 'away') continue;
+    const e = log[k]; if (!e.at || e.at.join() === last || e.kind === 'away' || e.away) continue;
     last = e.at.join(); html.push(`<i class="trail" style="left:${P(e.at[0]) + cell / 2 - 3}px;top:${Q(e.at[1]) + cell / 2 - 3}px;opacity:${(.9 - dots * .16).toFixed(2)}"></i>`); dots++;
   }
-  const away = ev.kind === 'away';
+  // bottles and gifts can arrive while Wispr is on Moltbook: then it isn't on the map
+  const away = !!ev.away || (ev.kind === 'away' && !/^came back/.test(ev.text || ''));
+  // labels: Wispr's tag first, then buildings, then places; each takes the nearest free spot or is left out
+  const placed = [], fits = (b) => b.x >= 2 && b.y >= 2 && b.x + b.w <= mw - 2 && b.y + b.h <= mh - 2 &&
+    !placed.some(o => b.x < o.x + o.w + 3 && o.x < b.x + b.w + 3 && b.y < o.y + o.h + 2 && o.y < b.y + b.h + 2);
+  const measure = (t, px) => { c.font = `${px}px ${getComputedStyle(document.body).getPropertyValue('--mono')}`; return c.measureText(t).width; };
+  const put = (t, cx, cy, w, h, tries) => {
+    for (const [dx, dy] of tries) {
+      const b = { x: Math.round(cx - w / 2 + dx), y: Math.round(cy - h / 2 + dy), w, h };
+      if (fits(b)) { placed.push(b); return b; }
+    }
+    return null;
+  };
   if (!away && ev.at) {
     let flip = 1;
     for (let k = vi; k > 0; k--) { const a = log[k].at, b = log[k - 1].at; if (a && b && a[0] !== b[0]) { flip = a[0] < b[0] ? -1 : 1; break; } }
-    const s = Math.round(cell * 1.75), ax = P(ev.at[0]), ay = Q(ev.at[1]);
-    html.push(`<div class="wbob" style="left:${ax + cell / 2 - s / 2}px;top:${ay + cell - s + 2}px;width:${s}px;height:${s}px">${wisprSVG(toolFor(ev.text || ''), flip, 'Wispr: ' + (ev.text || ''))}</div>`);
-    const tw = Math.min(320, (ev.text || '').length * 7.3 + 20);
-    html.push(`<span class="tag" style="left:${Math.max(tw / 2 + 4, Math.min(mw - tw / 2 - 4, ax + cell / 2))}px;top:${ay > 50 ? ay - s + cell - 22 : ay + cell + 10}px">${esc(ev.text || '')}</span>`);
+    const s = Math.round(cell * 1.75), ax = P(ev.at[0]), ay = Q(ev.at[1]), sx = ax + cell / 2 - s / 2, sy = ay + cell - s + 2;
+    placed.push({ x: sx + s * .1, y: sy, w: s * .8, h: s });  // Wispr itself is never covered
+    html.push(`<div class="wbob" style="left:${sx}px;top:${sy}px;width:${s}px;height:${s}px">${wisprSVG(toolFor(ev.text || ''), flip, 'Wispr: ' + (ev.text || ''))}</div>`);
+    const text = (ev.text || '').slice(0, 60), tw = Math.ceil(measure(text, 12)) + 20, th = 24, cx = ax + cell / 2;
+    const up = sy - th / 2 - 4, down = sy + s + th / 2 + 2;
+    const b = put(text, cx, up, tw, th, [[0, 0], [0, down - up], [-(tw / 2 + s / 2), sy + s / 2 - up], [tw / 2 + s / 2, sy + s / 2 - up],
+      [-tw / 3, 0], [tw / 3, 0], [0, -th - 4]]) || { x: Math.max(2, Math.min(mw - tw - 2, cx - tw / 2)), y: Math.max(2, up - th / 2) };
+    html.push(`<span class="tag" style="left:${b.x}px;top:${b.y}px">${esc(text)}</span>`);
   }
-  if (away) html.push(`<div class="isleAway">Wispr is off on Moltbook <span>· the island waits</span></div>`);
+  for (const [t, x, y, k] of labels.sort((a, b) => (a[3] === 'n' ? 0 : 1) - (b[3] === 'n' ? 0 : 1))) {
+    const w = Math.ceil(measure(t, 11)) + 14, h = 17, st = h + 3;
+    const b = put(t, x, y, w, h, [[0, 0], [0, -st], [0, st], [-w / 2 - 4, 0], [w / 2 + 4, 0], [0, -2 * st], [0, 2 * st],
+      [-w / 2 - 4, -st], [w / 2 + 4, -st], [-w / 2 - 4, st], [w / 2 + 4, st]]);
+    if (b) html.push(`<span class="lbl ${k}" style="left:${b.x}px;top:${b.y}px">${esc(t)}</span>`);
+  }
+  if (away) html.push(`<div class="isleAway">${past ? 'Wispr was off on Moltbook' : 'Wispr is off on Moltbook'} <span id="isleDoing">· ${esc(past || !ISLE.doing ? 'the island waits' : ISLE.doing)}</span></div>`);
   if (past) html.push(`<div class="islePast">◀ ${iclock(ev.ts)} · you're watching the past</div>`);
   $('isleSpr').innerHTML = html.join('');
   map.setAttribute('aria-label', `Wispr's island at ${iclock(ev.ts || 0)}: ${ev.text || ''}`);
@@ -1227,6 +1258,13 @@ function isleDraw() {
     b.append(dot, body, el('span', 'a', isleAgo(e.ts)));
     b.onclick = () => isleGo(i);
     li.append(b); ul.append(li);
+  }
+  const vis = $('isleVision'), nx = $('isleNext'), gl = $('isleGoals');
+  vis.textContent = w.vision || "None yet. Wispr dreams one up on its next visit."; vis.classList.toggle('none', !w.vision);
+  nx.textContent = w.plan || 'Nothing planned yet.'; nx.classList.toggle('none', !w.plan);
+  gl.textContent = '';
+  for (const [g, done] of (w.goals || []).filter(g => !g[1]).slice(0, 5)) {
+    const li = el('li', /^your human asked: /.test(g) ? 'you' : '', g.replace(/^your human asked: /, 'you asked: ')); gl.append(li);
   }
   // the first draw measures before the replay bar and stats exist: fit once more now they do
   if (fit() !== cell && !ISLE.refit) { ISLE.refit = true; isleDraw(); ISLE.refit = false; }

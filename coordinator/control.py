@@ -162,7 +162,8 @@ def island(cfg, since=0):
             time.sleep(0.05)
     else:
         return {"none": True}
-    keep = ("tiles", "objs", "builds", "at", "places", "log", "bottles", "journal", "goals", "notes")
+    keep = ("tiles", "objs", "builds", "at", "places", "log", "bottles", "journal", "goals", "notes", "vision", "plan",
+            "away")
     return {k: w.get(k) for k in keep}
 
 

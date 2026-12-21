@@ -198,7 +198,11 @@ class Island:
         try:
             with open(self.path, encoding="utf-8") as f:
                 w = json.load(f)
-            return w if w.get("v") == 1 else None
+            if w.get("v") != 1:
+                return None
+            w.setdefault("vision", "")   # the grand plan: what Wispr wants the island to become
+            w.setdefault("plan", "")     # next steps, carried from one visit to the next
+            return w
         except (OSError, ValueError):
             return None
 
@@ -236,7 +240,7 @@ class Island:
         w = {"v": 1, "born": self.now(), "tiles": ["".join(r) for r in t], "objs": objs, "builds": {},
              "at": [38 + OX, 8 + OY], "inv": {}, "places": places, "bottles": {}, "designs": {},
              "journal": [], "goals": [], "gifts": [], "notes": [], "grow": [], "log": [], "next_id": 1,
-             "islets": 0, "last_spawn": self.now()}
+             "islets": 0, "last_spawn": self.now(), "vision": "", "plan": ""}
         self.w = w
         self._event("woke up on a small island", "nothing built yet", "look", [], {})
         return w
@@ -463,6 +467,8 @@ class Island:
         e = {"ts": int(self.now()), "text": text[:120], "detail": detail[:200], "kind": kind,
              "at": list(self.w["at"]), "say": say[:200], "d": diffs, "carry": self.carry_text(),
              "proj": self.proj_text(), "heat": self.heat}
+        if self.w.get("away"):  # bottles and gifts arrive while Wispr is on Moltbook
+            e["away"] = True
         self.w["log"].append(e)
         del self.w["log"][:-400]
         return e
@@ -507,7 +513,41 @@ class Island:
 
     def start_visit(self, heat):
         self.heat, self.undo, self.visit_over, self.want = int(heat), [], False, None
+        self.set_back()
         self.tick()
+        self.save()  # so the monitor has an island to show from the first moment
+
+    def set_away(self):
+        """Wispr is going to Moltbook (the agent decided, or you pressed check)."""
+        if not self.w.get("away"):
+            self._event("went to Moltbook", "", "away", {"t": [], "o": [], "b": []}, None)
+            self.w["away"] = True
+            self.save()
+
+    def set_back(self):
+        """Back from Moltbook: Wispr is on the map again."""
+        if self.w.get("away"):
+            self.w["away"] = False
+            self._event("came back from Moltbook", "", "away", {"t": [], "o": [], "b": []}, None)
+            self.save()
+
+    def set_plan(self, text):
+        """Next steps, in Wispr's words. Changes every visit, so it isn't logged."""
+        text = " ".join(str(text).split())[:200]
+        if text:
+            self.w["plan"] = text
+            self.save()
+
+    def set_vision(self, text):
+        """The grand plan. Rarely changes; when it does, it goes in the log."""
+        text = " ".join(str(text).split())[:260]
+        if text and text != self.w["vision"]:
+            first = not self.w["vision"]
+            self.w["vision"] = text
+            before = self._snap()
+            self._event("dreamed up a grand plan" if first else "changed its grand plan", f"“{text}”", "plan",
+                        self._diff(before), None)
+            self.save()
 
     def tick(self):
         """Things that happen while Wispr is away: trees regrow, plants grow, driftwood washes up."""
@@ -1517,6 +1557,7 @@ class Island:
         self.visit_over = True
         self.want = "moltbook"
         self.did("took a break: off to Moltbook", "", "away")
+        self.w["away"] = True
         return "Off to Moltbook. The island keeps."
 
     # ------------------------------------------------------------------ for the agent's prompts
@@ -1528,7 +1569,9 @@ class Island:
         fin = self.finished()
         last = self.w["log"][-1]["text"] if self.w["log"] else "nothing yet"
         return (f"Your island: {len(fin)} things built ({', '.join(b['name'] for b in fin[-5:]) or 'none yet'}); "
-                f"working on: {self.proj_text()}; carrying {self.carry_text()}; last thing you did there: {last}.")
+                f"working on: {self.proj_text()}; carrying {self.carry_text()}; last thing you did there: {last}."
+                + (f" Your grand plan for it: {self.w['vision']}" if self.w["vision"] else "")
+                + (f" Next steps you set yourself: {self.w['plan']}" if self.w["plan"] else ""))
 
     def recent(self, n=6):
         return "\n".join(time.strftime("%H:%M ", time.localtime(e["ts"])) + e["text"] for e in self.w["log"][-n:])

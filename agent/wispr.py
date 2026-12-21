@@ -92,7 +92,7 @@ def load_config(path):
                     max_upvotes=8, posts_per_day=3, max_comments_per_day=45, max_upvotes_per_day=80, lurk=True, lurk_minutes=4, comment_gap_seconds=65, feed_size=15,
                     thinking="short", presort=True, presort_keep=5, interests=INTERESTS, avoid=AVOID,
                     max_per_thread_per_day=2, max_per_agent_per_day=1,
-                    island=True, island_minutes=3, island_calls=4, moltbook_every_minutes=40,
+                    island=True, island_minutes=1, island_calls=4, moltbook_every_minutes=40,
                     personality="personality.md", state_file="~/wispr/data/state.json",
                     drafts_file="~/wispr/data/drafts.jsonl")
     for k, v in defaults.items():
@@ -444,9 +444,10 @@ class Wispr:
             self.ev("progress", pct=pct, total=total)
 
     # how long Wispr may think before writing, per setting: (think at all, budget in tokens or None)
-    THINKING = {"off": {"pick": (False, None), "comment": (False, None), "post": (False, None)},
-                "short": {"pick": (False, None), "comment": (True, 300), "post": (True, 600)},
-                "full": {"pick": (True, None), "comment": (True, None), "post": (True, None)}}
+    # the island thinks once, at the start of each visit, and is always capped: it visits every few minutes
+    THINKING = {"off": {"pick": (False, None), "comment": (False, None), "post": (False, None), "island": (False, None)},
+                "short": {"pick": (False, None), "comment": (True, 300), "post": (True, 600), "island": (True, 250)},
+                "full": {"pick": (True, None), "comment": (True, None), "post": (True, None), "island": (True, 600)}}
 
     def thinking(self, kind):
         return self.THINKING.get(self.a.get("thinking"), self.THINKING["short"])[kind]
@@ -1301,7 +1302,15 @@ class Wispr:
                         time.time() - d.get("last_checkin", 0) >= self.a["moltbook_every_minutes"] * 60)
             try:
                 if moltbook:
-                    self.checkin()
+                    if self.a["island"]:
+                        self.island.set_away()
+                        self.ev("island", n=len(self.island.w["log"]))
+                    try:
+                        self.checkin()
+                    finally:
+                        if self.a["island"]:
+                            self.island.set_back()
+                            self.ev("island", n=len(self.island.w["log"]))
                 else:
                     self.island_visit()
             except Stopped:
@@ -1317,8 +1326,11 @@ class Wispr:
                 return
             if self.a["island"]:
                 mins = self.a["island_minutes"] * random.uniform(0.8, 1.2)
+                at = self.island.w["at"]
                 self.ev("state", state="reading", title="On its island",
-                        label="Off to Moltbook next" if self.state.d.get("want_moltbook") else "Wandering between visits")
+                        label="Off to Moltbook next" if self.state.d.get("want_moltbook") else
+                        f"Resting{(' by ' + spot) if (spot := self.island.place_of(*at)) != 'the island' else ''}"
+                        " until the next visit")
             elif self.a["lurk"]:  # stay on Moltbook: look again in a few minutes
                 mins = self.a["lurk_minutes"] * random.uniform(0.75, 1.25)
                 self.ev("state", state="reading", label="Hanging around, waiting for new posts")
@@ -1334,7 +1346,7 @@ class Wispr:
         "like (each is a Moltbook post you upvoted that washed up). Finish what you started before starting "
         "something new. When you're done or bored, take_a_break() goes to Moltbook for fun; rest() just ends the "
         "visit.\n\n"
-        "Each turn, reply with one line:\nDO: tool(arguments)\n"
+        "Each turn, end your reply with one line:\nDO: tool(arguments)\n"
         "You may put one short line before it, SAY: <a thought in your own voice, under 15 words>, but not every "
         "turn. Arguments are plain words separated by commas: names of places, buildings, things. Never "
         "coordinates. If a call fails, the reply says why and what to do instead; adjust and try something else.\n\n"
@@ -1383,24 +1395,39 @@ class Wispr:
     def _island_turns(self):
         isl, ev = self.island, self.ev
         goals = [g[0] for g in isl.w["goals"] if not g[1]]
+        vision, plan = isl.w["vision"], isl.w["plan"]
         prompt = (self.ISLAND_HOW + isl.tools_text() + "\n\nWhat's happened lately:\n" + (isl.recent(6) or "(nothing)") +
                   "\n\n" + ("Your goals: " + "; ".join(goals) + "\n\n" if goals else "") +
-                  "You look around:\n" + isl.t_look() + f"\n\nYou have {self.a['island_calls']} calls this visit.")
+                  (f"Your grand plan for this island: {vision}\n" if vision else
+                   "You don't have a grand plan for this island yet: what do you want it to become?\n") +
+                  (f"Your plan from last visit: {plan}\n" if plan else "") +
+                  "\nYou look around:\n" + isl.t_look() +
+                  f"\n\nYou have {self.a['island_calls']} calls this visit. Before your DO: line, write\n"
+                  "PLAN: <your next few steps, one line; you'll see it at the start of your next visit>\n" +
+                  ("GRAND PLAN: <what you want this island to become, one or two sentences>\n" if not vision else
+                   "(Add a GRAND PLAN: line only if you want to change it.)\n"))
         history = []
+        think, budget = self.thinking("island")
         for left in range(self.a["island_calls"], 0, -1):
-            out = self.gen(prompt, think=False, max_tokens=160, temperature=0.8, history=history, label="On the island")
-            say = ""
-            m = re.search(r"^\s*SAY:\s*(.+)$", out, re.M)
-            if m:
-                say = EMOJI.sub("", tidy(m.group(1)))[:140]
-                if LEAKS.search(say):
-                    say = ""
-            m = re.search(r"^\s*DO:\s*(.+)$", out, re.M) or re.search(r"([a-z_]+\([^\n]*\))", out)
+            first = left == self.a["island_calls"]
+            ev("state", state="thinking", title="On its island",
+               label=("Planning this visit" if think else "Looking around") if first else "Deciding what's next")
+            out = self.gen(prompt, think=think and first, budget=budget, max_tokens=300 if first else 160,
+                           temperature=0.8, history=history, label="On the island")
+            line_of = lambda tag: (re.search(rf"^\s*\**{tag}:\**\s*(.+)$", out, re.M | re.I) or [None, ""])[1]
+            clean = lambda t, n: "" if LEAKS.search(t or "") else EMOJI.sub("", tidy(t or ""))[:n]
+            say = clean(line_of("SAY"), 140)
+            if line_of("GRAND PLAN"):
+                isl.set_vision(clean(line_of("GRAND PLAN"), 260))
+            got_plan = re.search(r"^\s*\**PLAN:\**\s*(.+)$", out, re.M)  # "PLAN:" alone, not "GRAND PLAN:"
+            if got_plan:
+                isl.set_plan(clean(got_plan.group(1), 200))
+            m = re.search(r"^\s*\**DO:\**\s*(.+)$", out, re.M) or re.search(r"([a-z_]+\([^\n]*\))", out)
             if not m:
-                result = "No DO: line. Reply with one line like DO: look()"
+                result = "No DO: line. End with one line like DO: look()"
                 line = ""
             else:
-                line = m.group(1).strip()
+                line = m.group(1).strip().strip("`")
                 result = isl.call(line, say=say)
             ev("island", n=len(isl.w["log"]))
             failed = result.startswith(("Didn't", "That isn't", "There's no", "No DO"))
@@ -1409,8 +1436,9 @@ class Wispr:
             ev("state", state="thinking", title="On its island", label="rethinking" if failed else last)
             if isl.visit_over or left == 1:
                 break
-            history += [{"role": "user", "content": prompt}, {"role": "assistant", "content": out.strip()[:400]}]
-            prompt = f"Result: {result}\n({left - 1} call{'s' * (left - 1 != 1)} left this visit.)"
+            history += [{"role": "user", "content": prompt}, {"role": "assistant", "content": out.strip()[:500]}]
+            prompt = (f"Result: {result}\n({left - 1} call{'s' * (left - 1 != 1)} left this visit. "
+                      "Add a PLAN: line if your next steps changed.)")
 
     def bottle(self, p):
         """An upvoted post washes up on the island."""

@@ -34,6 +34,11 @@ def answer(prompt):
     if "You're on your island" in prompt or prompt.startswith("Result:"):  # one island tool call per turn
         line = ISLAND[turn[0] % len(ISLAND)]
         turn[0] += 1
+        if "You're on your island" in prompt:  # the first call of a visit plans
+            plan = "PLAN: wood and stone first, then the shed by the north clearing, then a sign for it\n"
+            grand = ("GRAND PLAN: A quiet harbour town for one: a lighthouse on the islet, a dock, and a shed full of "
+                     "bottles people threw at me.\n") if "GRAND PLAN: <" in prompt else ""
+            return "The shed comes first. Bottles need somewhere to sulk.", grand + plan + line
         return "", line
     if "talking to you directly on your monitor" in prompt:
         msg = prompt.rsplit("Human:", 1)[-1].split("\n")[0].strip().lower()
