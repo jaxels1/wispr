@@ -208,6 +208,7 @@ body.island #now{font-size:clamp(20px,2vw,26px);margin-top:8px}
 #isleSpr .trail{position:absolute;width:6px;height:6px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 1px var(--bg)}
 #isleSpr .wbob{position:absolute}
 #isleSpr .wbob svg{width:100%;height:100%;display:block}
+#isleSpr .tag.thinking{border-style:dashed;color:#cfcdc6;font-style:italic}
 #isleSpr .tag{position:absolute;background:var(--bg);border:1px solid var(--acc);font-size:12px;line-height:16px;padding:3px 8px;white-space:nowrap}
 .isleAway,.islePast{position:absolute;font-size:13px;line-height:19px}
 .isleAway{left:50%;top:14px;transform:translateX(-50%);background:var(--bg);border:1px solid var(--acc);padding:8px 14px;white-space:nowrap}
@@ -580,7 +581,7 @@ function machines() {
 function on(e) {
   switch (e.t) {
     case 'island': if (document.body.classList.contains('island')) { clearTimeout(ISLE.load); ISLE.load = setTimeout(isleLoad, 400); } break;
-    case 'begin': $('think').textContent = ''; $('say').textContent = ''; words = 0; $('thinkN').textContent = ''; $('replyTo').textContent = 'goes out to Moltbook'; break;
+    case 'begin': ISLE.thought = ''; $('think').textContent = ''; $('say').textContent = ''; words = 0; $('thinkN').textContent = ''; $('replyTo').textContent = 'goes out to Moltbook'; break;
     case 'state':
       ISLE.doing = e.title === 'On its island' ? '' : (e.label || e.title || LABEL[e.state] || '');  // for the island tab while it's away
       if ($('isleDoing') && ISLE.view == null && ISLE.doing) $('isleDoing').textContent = '· ' + ISLE.doing;
@@ -592,6 +593,7 @@ function on(e) {
       if (e.reply) $('replyTo').textContent = `re: "${e.reply}"`;
       break;
     case 'think':
+      isleThought(e.text);
       $('think').append(e.text); trim($('think'), 1400);
       words++; $('thinkN').textContent = `${words} words`;
       $('thinkN').textContent = `${words} words${S.tps ? ' · ' + S.tps + ' tok/s' : ''}`;
@@ -1225,7 +1227,7 @@ function isleDraw() {
     const up = sy - th / 2 - 4, down = sy + s + th / 2 + 2;
     const b = put(text, cx, up, tw, th, [[0, 0], [0, down - up], [-(tw / 2 + s / 2), sy + s / 2 - up], [tw / 2 + s / 2, sy + s / 2 - up],
       [-tw / 3, 0], [tw / 3, 0], [0, -th - 4]]) || { x: Math.max(2, Math.min(mw - tw - 2, cx - tw / 2)), y: Math.max(2, up - th / 2) };
-    html.push(`<span class="tag" style="left:${b.x}px;top:${b.y}px">${esc(text)}</span>`);
+    html.push(`<span class="tag" id="isleTag" style="left:${b.x}px;top:${b.y}px">${esc(text)}</span>`);
   }
   for (const [t, x, y, k] of labels.sort((a, b) => (a[3] === 'n' ? 0 : 1) - (b[3] === 'n' ? 0 : 1))) {
     const w = Math.ceil(measure(t, 11)) + 14, h = 17, st = h + 3;
@@ -1268,6 +1270,16 @@ function isleDraw() {
   }
   // the first draw measures before the replay bar and stats exist: fit once more now they do
   if (fit() !== cell && !ISLE.refit) { ISLE.refit = true; isleDraw(); ISLE.refit = false; }
+}
+// while Wispr thinks on the island, its tag shows the thought as it comes (live view only)
+function isleThought(t) {
+  ISLE.thought = ((ISLE.thought || '') + t).slice(-400);
+  const tag = $('isleTag'), map = $('isleMap');
+  if (!tag || ISLE.view != null || !document.body.classList.contains('island')) return;
+  const words = ISLE.thought.replace(/\s+/g, ' ').trim(), tail = words.length > 44 ? '…' + words.slice(-44).replace(/^\S*\s/, '') : words;
+  tag.textContent = tail; tag.classList.add('thinking');
+  const room = map.offsetWidth - 2;
+  if (tag.offsetLeft + tag.offsetWidth > room) tag.style.left = Math.max(2, room - tag.offsetWidth) + 'px';
 }
 function isleLiveBits() {
   const past = ISLE.view != null, left = Math.max(0, 30 - Math.floor((Date.now() - ISLE.touch) / 1000));

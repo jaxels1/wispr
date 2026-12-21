@@ -501,6 +501,7 @@ class Island:
         except Refuse as r:
             for k, v in before.items():
                 self.w[k] = v
+            self.w["rethink"] = True  # something didn't go as planned: think it over next visit
             return "Didn't work: " + str(r)
         diffs = self._diff(before)
         if self.out:  # this call changed the island (or is worth a line in the log)
@@ -530,6 +531,23 @@ class Island:
             self.w["away"] = False
             self._event("came back from Moltbook", "", "away", {"t": [], "o": [], "b": []}, None)
             self.save()
+
+    REPLAN_AFTER = 20 * 60  # seconds: think the plan over at least this often
+
+    def needs_plan(self):
+        """Should Wispr stop and think at the start of this visit, or just carry on with its plan?
+        Thinking costs the laptop half a minute or more, so only when something changed."""
+        w = self.w
+        if not w["vision"] or not w["plan"] or w.get("rethink"):
+            return True
+        since = w.get("planned_at", 0)
+        if self.now() - since >= self.REPLAN_AFTER:
+            return True
+        news = ("finished ", "got a request from its human", "a gift arrived")
+        return any(e["ts"] >= since and e["text"].startswith(news) for e in w["log"][-30:])
+
+    def planned(self):
+        self.w["planned_at"], self.w["rethink"] = int(self.now()), False
 
     def set_plan(self, text):
         """Next steps, in Wispr's words. Changes every visit, so it isn't logged."""

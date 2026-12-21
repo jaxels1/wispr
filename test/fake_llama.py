@@ -38,7 +38,9 @@ def answer(prompt):
             plan = "PLAN: wood and stone first, then the shed by the north clearing, then a sign for it\n"
             grand = ("GRAND PLAN: A quiet harbour town for one: a lighthouse on the islet, a dock, and a shed full of "
                      "bottles people threw at me.\n") if "GRAND PLAN: <" in prompt else ""
-            return "The shed comes first. Bottles need somewhere to sulk.", grand + plan + line
+            return ("The shed comes first. Bottles need somewhere to sulk. Wood from the north woods, stone from the "
+                    "west rocks, and I should stop staring at the islet like it owes me money. Lighthouse later, "
+                    "once there is a dock to light."), grand + plan + line
         return "", line
     if "talking to you directly on your monitor" in prompt:
         msg = prompt.rsplit("Human:", 1)[-1].split("\n")[0].strip().lower()

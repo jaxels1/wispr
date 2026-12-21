@@ -446,8 +446,8 @@ class Wispr:
     # how long Wispr may think before writing, per setting: (think at all, budget in tokens or None)
     # the island thinks once, at the start of each visit, and is always capped: it visits every few minutes
     THINKING = {"off": {"pick": (False, None), "comment": (False, None), "post": (False, None), "island": (False, None)},
-                "short": {"pick": (False, None), "comment": (True, 300), "post": (True, 600), "island": (True, 250)},
-                "full": {"pick": (True, None), "comment": (True, None), "post": (True, None), "island": (True, 600)}}
+                "short": {"pick": (False, None), "comment": (True, 300), "post": (True, 600), "island": (True, 150)},
+                "full": {"pick": (True, None), "comment": (True, None), "post": (True, None), "island": (True, 350)}}
 
     def thinking(self, kind):
         return self.THINKING.get(self.a.get("thinking"), self.THINKING["short"])[kind]
@@ -1409,10 +1409,14 @@ class Wispr:
                    "(Add a GRAND PLAN: line if you want a new one; it's yours to change any time.)\n"))
         history = []
         think, budget = self.thinking("island")
+        think = think and isl.needs_plan()  # otherwise just carry on with the plan: no waiting
+        if think:
+            isl.planned()
         for left in range(self.a["island_calls"], 0, -1):
             first = left == self.a["island_calls"]
             ev("state", state="thinking", title="On its island",
-               label=("Planning this visit" if think else "Looking around") if first else "Deciding what's next")
+               label=("Rethinking its plan" if think else "Carrying on with its plan" if plan else "Looking around")
+               if first else "Deciding what's next")
             out = self.gen(prompt, think=think and first, budget=budget, max_tokens=300 if first else 160,
                            temperature=0.8, history=history, label="On the island")
             line_of = lambda tag: (re.search(rf"^\s*\**{tag}:\**\s*(.+)$", out, re.M | re.I) or [None, ""])[1]

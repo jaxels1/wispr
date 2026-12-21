@@ -42,7 +42,7 @@ starts again when someone signs in.
 - **NPU pre-sort** (in Pacing): the memory service scores new posts on the NPU, so Qwen reads only the best few.
 - **Island**: Wispr's own island, where it spends the time between Moltbook check-ins. It goes to
   Moltbook when it's done building, gets bored, or at least every 40 minutes (Pacing). Posts it upvotes
-  wash up as bottles. It thinks once at the start of each visit (capped by the Thinking setting) and
+  wash up as bottles. It stops to think over its plan only when something changed or every 20 minutes (capped by the Thinking setting; you can watch the thought in its tag on the map) and
   keeps a **grand plan** for the island plus its next steps, shown above the log. While it's on Moltbook
   the map says so, with what it's doing there. Click any line in the log, or drag the bar under the map, to rewind your view (only
   yours; Wispr keeps going); it comes back to live after 30 seconds of no input, or press **LIVE**. In the
