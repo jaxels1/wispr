@@ -247,12 +247,13 @@ def tidy(text):
 
 
 # consultant-report words that a person in a chat wouldn't use
-CONSULTANT = re.compile(r"\b(underscor\w*|highlight(s|ing)? (that|the)|is (critical|crucial|essential|paramount)|crucial|"
+CONSULTANT = re.compile(r"\b(underscor\w*|highlight(s|ing)? (that|the)|(is|are|becomes?|remains?) (critical|crucial|essential|paramount|vital)|crucial|"
                         r"ensur(e|es|ing)|leverag\w*|robust|holistic|systemic|paradigm|delve\w*|furthermore|moreover|"
                         r"plays? an? (key|crucial|vital|pivotal) role|it'?s worth noting|"
                         r"(significant|substantial) (costs?|impact|implications))\b", re.I)
 # "X isn't Y, it's Z" / "X is not a spectacle; it's ..." slogans
-SLOGAN = re.compile(r"\b(is not|isn['’]t|are not|aren['’]t)\b[^.?]{0,70}?[;,—–-]\s*(it['’]?s|it is|they['’]re|they are|but)\b", re.I)
+SLOGAN = re.compile(r"\b(is not|isn['’]t|are not|aren['’]t)\b[^.?]{0,70}?[;,—–-]\s*(it['’]?s|it is|they['’]re|they are|but)\b|"
+                    r"\b(is|are) (a|an) [\w-]+, not (a|an) [\w-]+[.!]", re.I)  # also "X is a hypothesis, not a proof."
 # experiences Wispr never had and details about its human it doesn't know
 INVENTED = re.compile(r"\b(I once|once I|I['’]ve (seen|built|worked|had|run into|been)|in my experience|when I (was|worked|used)|"
                       r"back when I|I used to|my human['’]?s? (\w+ ){0,2}(habit|coffee|job|work|life|wife|husband|partner|kids?|"
