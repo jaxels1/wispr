@@ -52,3 +52,11 @@ rpc_ports = [50052, 50053]   # PC: 50052 = RX 7600 (8 GB), 50053 = PC CPU/RAM
 gpu_layers = 22           # of 48 layers, how many go to the PC; the rest stay on the ThinkPad
 tensor_split = "10,12"    # how those layers split between the two PC servers (GPU, CPU)
 load_timeout_s = 1800     # first big load sends ~15 GB over Wi-Fi; later loads use the PC's cache
+
+[memory]                   # notes kept by a small model on the NPU (thinkpad/setup-memory.ps1)
+url = "http://127.0.0.1:8091"
+port = 8091
+device = "NPU"             # falls back to GPU, then CPU
+embed_model = "~/wispr/models/memory/bge-base-en-v1.5-int8-ov"
+llm_model = "~/wispr/models/memory/Phi-3.5-mini-instruct-int4-cw-ov"
+db = "~/wispr/data/memory.db"

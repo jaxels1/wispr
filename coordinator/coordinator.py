@@ -317,13 +317,23 @@ class Stats:
             return 0.0
 
 
+def memory_status(url):
+    try:
+        with urllib.request.urlopen(url.rstrip("/") + "/health", timeout=1) as r:
+            return json.loads(r.read())
+    except (OSError, ValueError):
+        return None
+
+
 def machines_loop(hub, runner):
     st = Stats()
+    mem_url = runner.cfg.get("memory", {}).get("url", "http://127.0.0.1:8091")
     while True:
         tp_note = ("loading " + runner.loading + " mode") if runner.loading else ("working" if runner.leases else "waiting")
         pc = runner.pc_status()
         hub.publish({"t": "machines", "tp": {"cpu": st.cpu(), "ram": st.ram_gb(), "note": tp_note},
-                     "pc": {"state": pc["state"], "note": pc["note"], "gpu": pc.get("gpu", 0), "ram": pc.get("ram", 0)}})
+                     "pc": {"state": pc["state"], "note": pc["note"], "gpu": pc.get("gpu", 0), "ram": pc.get("ram", 0)},
+                     "mem": memory_status(mem_url)})
         time.sleep(2)
 
 

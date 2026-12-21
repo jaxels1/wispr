@@ -363,6 +363,9 @@ function machines() {
   line(`Main PC   ${pc.note}`, on ? '' : 'dim');
   line(`  gpu ${bar(pc.gpu, 8)} ${pc.gpu.toFixed(1)}/8 GB`, on ? '' : 'dim');
   line(`  ram ${bar(pc.ram, 16)} ${pc.ram.toFixed(1)}/16 GB`, on ? '' : 'dim');
+  const m = S.mem;
+  if (m) line(m.ready ? `Memory    ${m.count} notes · ${m.llm === m.embed ? m.llm : m.llm + '+' + m.embed}${m.queued ? ' · writing' : ''}`
+                      : `Memory    ${m.error ? 'failed, see memory.log' : 'loading'}`, m.ready ? '' : 'dim');
 }
 
 function on(e) {
@@ -389,7 +392,7 @@ function on(e) {
       break;
     }
     case 'mode': Object.assign(S, { mode: e.mode, model: e.model, tps: e.tps }); meta(); machines(); break;
-    case 'machines': S.tp = e.tp; S.pcm = e.pc; S.pc = e.pc.state; machines(); meta(); break;
+    case 'machines': S.tp = e.tp; S.pcm = e.pc; S.pc = e.pc.state; S.mem = e.mem; machines(); meta(); break;
     case 'chat': chatLine(e.who, e.text); break;
     case 'progress': $('thinkN').textContent = e.pct >= 100 ? '' : `reading the prompt ${e.pct}%`; break;
     case 'whoami': S.me = e.name; break;

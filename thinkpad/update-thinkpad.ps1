@@ -33,7 +33,7 @@ Get-Process llama-server -ErrorAction SilentlyContinue | Where-Object Path -like
 Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object CommandLine -like '*127.0.0.1:8090*' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 
 Write-Host "Copying the new version"
-foreach ($d in 'agent', 'coordinator', 'monitor') {
+foreach ($d in 'agent', 'coordinator', 'monitor', 'memory') {
   $keep = if ($d -eq 'agent' -and (Test-Path "$W\agent\personality.md")) { [IO.File]::ReadAllText("$W\agent\personality.md") } else { $null }
   $edited = $keep -and (Test-Path "$W\data\personality.default.md") -and $keep -ne [IO.File]::ReadAllText("$W\data\personality.default.md")
   Copy-Item -Recurse -Force (Join-Path $src $d) $W
@@ -58,6 +58,11 @@ $s.WorkingDirectory = $W; $s.Save()
 if ($version) { [IO.File]::WriteAllText("$W\data\version.txt", $version) }
 if ($tmp) { Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue }
 
+# memory on the NPU: set it up the first time (one-time ~2 GB download)
+if (-not (Test-Path "$W\models\memory\Phi-3.5-mini-instruct-int4-cw-ov\.done") -and (Test-Path "$src\thinkpad\setup-memory.ps1")) {
+  try { & "$src\thinkpad\setup-memory.ps1" } catch { Write-Host "Memory setup didn't finish: $($_.Exception.Message). Wispr works without it; run Update Wispr again to retry." -ForegroundColor Yellow }
+}
+
 # config.toml written by older installers may start with a byte-order mark; strip it
 $c = "$W\config.toml"; [IO.File]::WriteAllText($c, [IO.File]::ReadAllText($c))
 
@@ -65,6 +70,7 @@ Write-Host "Starting Wispr"
 $pyw = (& py -c "import sys; print(sys.executable)").Trim() -replace 'python\.exe$', 'pythonw.exe'
 Start-Process $pyw -ArgumentList "`"$W\coordinator\coordinator.py`" --config `"$c`" --preload" -WorkingDirectory $W
 Start-Process $pyw -ArgumentList "`"$W\agent\wispr.py`" --config `"$c`"" -WorkingDirectory $W
+if (Test-Path "$W\memvenv\Scripts\pythonw.exe") { Start-Process "$W\memvenv\Scripts\pythonw.exe" -ArgumentList "`"$W\memory\memsvc.py`" --config `"$c`"" -WorkingDirectory $W }
 Start-Sleep 3
 $edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
 if (Test-Path $edge) { Start-Process $edge -ArgumentList "--kiosk http://127.0.0.1:8090 --edge-kiosk-type=fullscreen --no-first-run --user-data-dir=`"$W\data\browser`"" }

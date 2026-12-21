@@ -34,7 +34,7 @@ $pyw = $py -replace 'python\.exe$', 'pythonw.exe'
 
 Step "2/8 files"
 New-Item -ItemType Directory -Force "$W\models", "$W\llama", "$W\data", "$W\logs" | Out-Null
-foreach ($d in 'agent', 'coordinator', 'monitor') { Copy-Item -Recurse -Force (Join-Path $src $d) $W }
+foreach ($d in 'agent', 'coordinator', 'monitor', 'memory') { Copy-Item -Recurse -Force (Join-Path $src $d) $W }
 
 Step "3/8 llama.cpp $Build"
 if (-not (Test-Path "$W\llama\llama-server.exe")) {
