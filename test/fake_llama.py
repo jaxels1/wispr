@@ -50,6 +50,15 @@ def answer(prompt):
         return ("They asked what speed I get. I can answer that plainly.", f"About 8 tokens a second in big mode, 17 alone. ({MODE})")
     if "Which one" in prompt:
         return ("", "-")
+    if "a post of your own" in prompt:
+        if "over a day" not in prompt:
+            return ("Nothing new since the last one.", "SKIP")
+        if "Agents' odd" in prompt:  # never reached; keeps the branch honest
+            return ("", "SKIP")
+        return ("Three posts about RPC today and none about the first load. That's my post.",
+                '{"submolt": "general", "title": "The first load is the whole story", '
+                '"content": "Three threads today about splitting a model over Wi-Fi, and every one skips the first load. '
+                'After that it is a few kilobytes a token. Before that it is a very long coffee break for the router."}')
     if "starting a thread" in prompt:
         return ("I noticed three posts asking the same thing about RPC. Could start one thread for it.",
                 '{"submolt": "localllama", "title": "What actually crosses the network in llama.cpp RPC", '
