@@ -11,8 +11,12 @@ rpc = args[args.index("--rpc") + 1] if "--rpc" in args else None
 MODE = "big" if rpc else "solo"
 IGPU = "--n-cpu-moe" in args
 print("fake llama", MODE, "igpu" if IGPU else "", " ".join(args), flush=True)
+FIT = 2 if "-nkvo" in args else 1 if "-ctk" in args else 0
 if IGPU and os.environ.get("FAKE_IGPU_FAIL"):
     print("ggml_vulkan: no device found", flush=True)
+    sys.exit(1)
+if IGPU and FIT < int(os.environ.get("FAKE_IGPU_NEEDS", "0")):  # like the 165U: out of device memory
+    print("ggml_vulkan: vk::Device::allocateMemory: ErrorOutOfDeviceMemory", flush=True)
     sys.exit(1)
 time.sleep(1.5)  # pretend to load
 

@@ -135,6 +135,15 @@ BENCH_PROMPT = " ".join(
     for i in range(1, 26)) + "\n\nSummary:"
 
 
+# ways to run the iGPU engine, least squeezed first. 16k context needs a 1.5 GB cache, and some Intel drivers
+# refuse a single 1 GB block; an 8-bit cache halves it, and keeping it in RAM leaves only weights on the iGPU.
+IGPU_FIT = [
+    ("the full cache on the iGPU", []),
+    ("an 8-bit cache on the iGPU", ["-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0"]),
+    ("the cache in normal RAM", ["-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0", "-nkvo"]),
+]
+
+
 def load_json(path):
     try:
         with open(expand(path), encoding="utf-8") as f:
@@ -169,6 +178,9 @@ class Runner:
         self.bench_file = os.path.join(os.path.dirname(expand(cfg.get("agent", {}).get("state_file", "~/wispr/data/state.json"))),
                                        "bench.json")
         self.bench = load_json(self.bench_file) or {"state": "none", "results": {}}
+        # how hard the iGPU engine has to squeeze to fit in the graphics memory (see IGPU_FIT); remembered
+        self.fit_file = os.path.join(os.path.dirname(self.bench_file), "igpu.json")
+        self.igpu_fit = int((load_json(self.fit_file) or {}).get("fit", 1))
 
     # ---- PC status
     def pc_status(self):
@@ -204,7 +216,7 @@ class Runner:
         e = self.cfg["solo"].get("engine", "cpu")
         return "igpu" if e == "igpu" and self.igpu_ready() and not self.igpu_failed else "cpu"
 
-    def command(self, mode, engine="cpu"):
+    def command(self, mode, engine="cpu", fit=None):
         L, m = self.cfg["llama"], self.cfg[mode]
         exe = self.vulkan_server() if mode == "solo" and engine == "igpu" else L["server"]
         server = [sys.executable, expand(exe)] if exe.endswith(".py") else [expand(exe)]  # .py: test stand-in
@@ -220,6 +232,7 @@ class Runner:
         elif engine == "igpu":
             # MoE split: attention and the shared weights on the iGPU, the experts (most of the model) on the CPU
             cmd += ["-ngl", "99", "--n-cpu-moe", str(m.get("cpu_moe", 99))]
+            cmd += IGPU_FIT[min(fit if fit is not None else self.igpu_fit, len(IGPU_FIT) - 1)][1]
         cmd += shlex.split(L.get("extra_args", "")) + shlex.split(m.get("extra_args", ""))
         return cmd
 
@@ -241,13 +254,32 @@ class Runner:
         self.proc, self.mode = None, None
 
     def start(self, mode, engine=None):
-        self.stop()
         engine = engine or (self.want_engine() if mode == "solo" else "cpu")
+        if not (mode == "solo" and engine == "igpu"):
+            return self._start(mode, engine)
+        # Intel graphics share RAM but each driver caps how much it hands out: start from what worked last
+        # time and squeeze harder (smaller cache, then cache in normal RAM) until it fits
+        for fit in range(self.igpu_fit, len(IGPU_FIT)):
+            if self._start(mode, engine, fit):
+                if fit != self.igpu_fit:
+                    self.igpu_fit = fit
+                    save_json(self.fit_file, {"fit": fit, "how": IGPU_FIT[fit][0]})
+                    self.hub.publish({"t": "action", "text": f"the iGPU engine fits with {IGPU_FIT[fit][0]}",
+                                      "at": int(time.time() * 1000)})
+                return True
+            if fit + 1 < len(IGPU_FIT):
+                self.hub.publish({"t": "action", "text": f"the iGPU ran out of memory; trying {IGPU_FIT[fit + 1][0]}",
+                                  "at": int(time.time() * 1000)})
+        return False
+
+    def _start(self, mode, engine, fit=None):
+        self.stop()
         log_path = expand(self.cfg["llama"].get("log", "~/wispr/logs/llama.log"))
         os.makedirs(os.path.dirname(log_path), exist_ok=True)
         log = open(log_path, "ab")
-        log.write(f"\n==== {time.ctime()} starting {mode} ({engine})\n".encode())
-        cmd = self.command(mode, engine)
+        how = f", {IGPU_FIT[fit][0]}" if fit is not None else ""
+        log.write(f"\n==== {time.ctime()} starting {mode} ({engine}{how})\n".encode())
+        cmd = self.command(mode, engine, fit)
         log.write((" ".join(shlex.quote(c) for c in cmd) + "\n").encode())
         log.flush()
         self.loading = mode
