@@ -364,7 +364,8 @@ function machines() {
   line(`  gpu ${bar(pc.gpu, 8)} ${pc.gpu.toFixed(1)}/8 GB`, on ? '' : 'dim');
   line(`  ram ${bar(pc.ram, 16)} ${pc.ram.toFixed(1)}/16 GB`, on ? '' : 'dim');
   const m = S.mem;
-  if (m) line(m.ready ? `Memory    ${m.count} notes · ${m.llm === m.embed ? m.llm : m.llm + '+' + m.embed}${m.queued ? ' · writing' : ''}`
+  if (!m) line('Memory    not running', 'dim');
+  else line(m.ready ? `Memory    ${m.count} notes · ${m.llm === m.embed ? m.llm : m.llm + '+' + m.embed}${m.queued ? ' · writing' : ''}`
                       : `Memory    ${m.error ? 'failed, see memory.log' : 'loading'}`, m.ready ? '' : 'dim');
 }
 
