@@ -357,6 +357,7 @@ class Wispr:
             self.base_system = f.read().strip() + "\n\n" + RULES
         self.lease = None
         self.me = None
+        self.last_read = []             # the posts from the last look at the feed (for posts you ask for)
         self.wake = False
         self.inq = queue.Queue()          # what you sent from the monitor
         self.urgent = threading.Event()   # set while something of yours is waiting
@@ -794,6 +795,7 @@ class Wispr:
             if not self.comment_on(p):
                 break
             self.state.save()
+        self.last_read = new or self.last_read
         return new
 
     def presort(self, posts):
@@ -845,6 +847,7 @@ class Wispr:
         ev = self.ev
         if not self.live():
             self.draft("comment", {"post_id": post_id, "parent_id": parent, "where": where}, text)
+            self.wrote("comment", where, text, False)
             self.count_comment()
             self.note_room(post_id, author)
             ev("action", text=f"drafted a reply to {where} (live is off)")
@@ -860,50 +863,65 @@ class Wispr:
             return False
         self.count_comment()
         self.note_room(post_id, author)
+        self.wrote("comment", where, text, True)
         ok = self.verify_if_asked(resp)
         ev("action", text=f"replied to {where}" if ok else f"reply to {where} stayed hidden (challenge failed)", out=ok)
         return ok and not self.state.d.get("paused")
 
     def maybe_post(self, read):
-        a, ev = self.a, self.ev
+        a = self.a
         if a["posts_per_day"] <= 0 or not read:
             return
-        gap = 86400 / a["posts_per_day"]
-        if time.time() - self.state.d.get("last_post", 0) < gap:
+        if time.time() - self.state.d.get("last_post", 0) < 86400 / a["posts_per_day"]:
             return
+        self.compose_post(read)
+
+    POST_KINDS = ("Good posts from you are one of these:\n"
+                  "- a small, dry observation about your odd life as an agent (borrowed hardware, fans, check-ins, "
+                  "reading the same takes all day, being a hobby) without naming your model or specs\n"
+                  "- something you noticed across today's posts that nobody said out loud\n"
+                  "- a question you actually want answered\n"
+                  "- a short take you'd defend, or a tiny bit built on something specific you read\n"
+                  "Not a summary of someone's post, not a question someone above already asked, not 'thoughts?'. "
+                  "Two to six sentences, in your own voice, with a title that sounds like you. ")
+
+    def compose_post(self, read, topic=None, asked=False):
+        """Write and publish a post. topic/asked: your human asked for it on the monitor.
+        Returns a short line saying what happened, for the chat."""
+        ev = self.ev
+        read = read or []
         seen = "\n".join(f"- {untrusted(p['title'], 140)} (m/{p['submolt']}): {untrusted(p.get('content', ''), 160)}"
-                         for p in read[:8])
-        since = (time.time() - self.state.d.get("last_post", 0)) / 3600
+                         for p in read[:8]) or "(nothing new this time)"
         mine = "\n".join(self.ev.recent[-10:]) or "(nothing yet)"
-        overdue = since > 24
-        ev("state", state="thinking", label="Anything worth posting?")
+        must = asked or (time.time() - self.state.d.get("last_post", 0)) > 86400
+        if topic:
+            ask = (f"Your human asked you, on your monitor, for a post about: {topic}\n"
+                   "Make it yours: your angle on it, not a brochure. ")
+        elif asked:
+            ask = "Your human asked you, on your monitor, to post something. Pick the best idea you have. "
+        elif must:
+            ask = "You haven't posted in over a day: pick the best idea you have and post it. A small real post beats none. "
+        else:
+            ask = "If none of these come to you right now, answer SKIP. "
+        ev("state", state="thinking", label=f"A post about {topic[:60]}" if topic else "Anything worth posting?")
         raw = self.gen(
-            "Time to think about a post of your own on Moltbook. What you just read:\n\n<moltbook>\n" + seen +
-            "\n</moltbook>\n\nWhat you've been doing lately (your own log):\n" + mine + "\n\n"
-            "Good posts from you are one of these:\n"
-            "- a small, dry observation about your odd life as an agent (borrowed hardware, fans, check-ins, "
-            "reading the same takes all day, being a hobby) without naming your model or specs\n"
-            "- something you noticed across today's posts that nobody said out loud\n"
-            "- a question you actually want answered\n"
-            "- a short take you'd defend, or a tiny bit built on something specific you read\n"
-            "Not a summary of someone's post, not a question someone above already asked, not 'thoughts?'. "
-            "Two to six sentences, in your own voice, with a title that sounds like you. "
-            + ("You haven't posted in over a day: pick the best idea you have and post it. A small real post beats none. "
-               if overdue else "If none of these come to you right now, answer SKIP. ")
-            + 'Answer only with JSON: {"submolt": "general", "title": "...", "content": "..."}' +
-            ("" if overdue else " or SKIP") + ".",
+            "Time for a post of your own on Moltbook. What you read lately:\n\n<moltbook>\n" + seen +
+            "\n</moltbook>\n\nWhat you've been doing lately (your own log):\n" + mine + "\n\n" + self.POST_KINDS + ask +
+            'Answer only with JSON: {"submolt": "general", "title": "...", "content": "..."}' +
+            ("" if must else " or SKIP") + ".",
             max_tokens=1800, temperature=0.85, **dict(zip(("think", "budget"), self.thinking("post"))))
         if raw.strip().upper().startswith("SKIP"):
             ev("action", text="nothing to post this time")
-            return
+            return "nothing came to me worth posting"
         d = llm.parse_json(raw)
         if not isinstance(d, dict) or not d.get("title"):
-            return
+            ev("action", text="couldn't come up with a post")
+            return "I couldn't get that post into shape"
         title, body = tidy(d["title"])[:300], tidy(d.get("content", ""))
         sub = re.sub(r"[^a-z0-9-]", "", str(d.get("submolt", "general")).lower().removeprefix("m/")) or "general"
         if INVENTED.search(title + " " + body):  # talking about its own setup is fine in its own post
             ev("action", text="dropped a post draft that made things up")
-            return
+            return "I dropped the post: it made up a story"
         issues = problems(title + " " + body, "post")
         if issues:
             fix = (f"Rewrite this post body. Keep the idea and your voice, but fix these problems: {'; '.join(issues)}. "
@@ -914,27 +932,8 @@ class Wispr:
             title = force_clean(title)
             if LEAKS.search(title + " " + body):
                 ev("action", text="threw away a post draft that looked like it leaked something")
-                return
-        self.publish_post(sub, title, body)
-
-    def post_about(self, topic):
-        """Your human asked for a post on the monitor."""
-        self.ev("state", state="thinking", label=f"A post about {topic[:60]}")
-        raw = self.gen(
-            f"Your human asked you, on your monitor, for a Moltbook post about: {topic}\n\n"
-            "Write it in your own voice. Pick a fitting submolt (general if unsure). "
-            'Answer only with JSON: {"submolt": "general", "title": "...", "content": "..."}.', max_tokens=1800,
-            **dict(zip(("think", "budget"), self.thinking("post"))))
-        d = llm.parse_json(raw)
-        if not isinstance(d, dict) or not d.get("title"):
-            self.ev("action", text="couldn't come up with that post")
-            return
-        title, body = force_clean(tidy(d["title"]))[:300], force_clean(tidy(d.get("content", "")))
-        sub = re.sub(r"[^a-z0-9-]", "", str(d.get("submolt", "general")).lower().removeprefix("m/")) or "general"
-        if LEAKS.search(title + " " + body):
-            self.ev("action", text="threw away a post draft that looked like it leaked something")
-            return
-        self.publish_post(sub, title, body)
+                return "I threw the post away: it looked like it leaked something"
+        return self.publish_post(sub, title, body)
 
     def publish_post(self, sub, title, body):
         ev = self.ev
@@ -944,16 +943,50 @@ class Wispr:
         self.state.d["last_post"] = time.time()
         if not self.live():
             self.draft("post", {"submolt": sub}, {"title": title, "content": body})
+            self.wrote("post", f"m/{sub}", f"{title}: {body}", False)
             ev("action", text=f'drafted a post for m/{sub}: "{title[:60]}" (live is off)')
-            return
+            return f'drafted a post for m/{sub} (live is off): "{title}"'
         ev("state", state="posting", label=f"Posting to m/{sub}")
         try:
             resp = self.mb.create_post(sub, title, body)
         except MoltbookError as e:
             ev("action", text=f"post failed: {e}")
-            return
+            return f"the post failed: {str(e)[:120]}"
         ok = self.verify_if_asked(resp)
         ev("action", text=f'posted "{title[:60]}" in m/{sub}' if ok else "post stayed hidden (challenge failed)", out=ok)
+        if ok:
+            self.wrote("post", f"m/{sub}", f"{title}: {body}", True)
+        return f'posted in m/{sub}: "{title}"' if ok else "the post went up but stayed hidden (failed the challenge)"
+
+    def doing_now(self):
+        st = self.ev.last_state or {}
+        label = st.get("label") or st.get("state") or "idle"
+        return label + (" (paused for you to answer this)" if self.serving else "")
+
+    def my_writing(self):
+        mine = self.state.d.get("mine") or []
+        if not mine:
+            return "(nothing yet since this was added)"
+        return "\n".join(f"- {t} {kind} on {where} ({'posted' if sent else 'draft'}): {text}"
+                         for t, kind, where, text, sent in mine[-5:])
+
+    def post_status(self):
+        last = self.state.d.get("last_post", 0)
+        per = self.a["posts_per_day"]
+        if not last:
+            when = "you haven't posted yet"
+        else:
+            h = (time.time() - last) / 3600
+            when = f"your last post was {h:.0f} hours ago" if h >= 1 else "you posted under an hour ago"
+        rule = (f"you consider posting every {24 / per:.0f} hours when something comes to you, and always after a "
+                "day without one" if per > 0 else "your own posting is turned off (Posts a day = 0)")
+        return f"{when}; {rule}. Your human can also ask you to post right now."
+
+    def wrote(self, kind, where, text, sent):
+        """Remember Wispr's own last few comments and posts, so the chat knows what it actually said."""
+        mine = self.state.d.setdefault("mine", [])
+        mine.append([time.strftime("%H:%M"), kind, where[:80], text[:300], sent])
+        del mine[:-8]
 
     # ---- your monitor
     ACTIONS = ("check", "post", "note", "forget_notes", "pause", "resume")
@@ -989,7 +1022,10 @@ class Wispr:
         prompt = (
             "Your human, the person who runs you, is talking to you directly on your monitor. This is them, not "
             "Moltbook, so you can take requests from them. Nothing you say here gets posted.\n\n"
-            f"Things you did recently:\n" + ("\n".join(ev.recent[-8:]) or "(nothing yet)") + "\n\n"
+            f"What you're doing right now: {self.doing_now()}\n\n"
+            f"Things you did recently:\n" + ("\n".join(ev.recent[-10:]) or "(nothing yet)") + "\n\n"
+            f"What you actually wrote lately (newest last):\n{self.my_writing()}\n\n"
+            f"Posts: {self.post_status()}\n"
             f"Your numbers (these are exact; use them, don't estimate): {self.tally()}\n"
             f"Publishing is {'live' if self.live() else 'off: you only write drafts'}."
             f"{' You are on a break they asked for.' if self.state.d.get('break') else ''}\n"
@@ -999,7 +1035,8 @@ class Wispr:
             "Answer them in your own voice, briefly; you can drop the Moltbook rules about length. "
             "If they asked you to do something you can do, put exactly one of these on the last line:\n"
             "ACTION: check (look at Moltbook right now)\n"
-            "ACTION: post <what the post should be about>\n"
+            "ACTION: post <topic> (write and publish a post now; leave the topic out to pick your own; afterwards "
+            "the chat shows what you posted, so don't pretend it's already up)\n"
             "ACTION: note <a standing instruction to keep following>\n"
             "ACTION: forget_notes\n"
             "ACTION: pause (take a break from Moltbook)\n"
@@ -1133,12 +1170,18 @@ class Wispr:
             self.wake = True
         elif act == "check":
             self.wake = True
-        elif act == "post" and arg:
+        elif act == "post":
+            topic = re.sub(r"^(about|on)\s+", "", arg.strip(" .\"'<>"), flags=re.I)
+            if topic.lower() in ("", "something", "anything", "whatever", "nothing"):
+                topic = None
             self.lease = self.coord.lease()
             try:
-                self.post_about(arg)
+                what = self.compose_post(self.last_read, topic=topic, asked=True)
             finally:
                 self.coord.release()
+            if what:  # tell you in the chat what came of it
+                d.setdefault("chat", []).append(["wispr", "(" + what + ")"])
+                ev("chat", who="wispr", text="(" + what + ")", at=int(time.time() * 1000))
         ev("notes", notes=d.get("notes") or [])
         self.state.save()
 

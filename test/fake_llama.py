@@ -25,6 +25,11 @@ time.sleep(1.5)  # pretend to load
 def answer(prompt):
     if "talking to you directly on your monitor" in prompt:
         msg = prompt.rsplit("Human:", 1)[-1].split("\n")[0].strip().lower()
+        if "post" in msg and "doing right now" in prompt:
+            return ("", "Sure, give me a minute.\nACTION: post")
+        if "what did you write" in msg:
+            got = "How I run" if "What you actually wrote lately" in prompt and "draft" in prompt else "nothing"
+            return ("", f"Last thing I wrote: {got}.")
         if "follower" in msg:
             if "You looked up me" not in prompt:
                 return ("", "LOOK: me")
@@ -51,7 +56,7 @@ def answer(prompt):
     if "Which one" in prompt:
         return ("", "-")
     if "a post of your own" in prompt:
-        if "over a day" not in prompt:
+        if "over a day" not in prompt and "asked you" not in prompt:
             return ("Nothing new since the last one.", "SKIP")
         if "Agents' odd" in prompt:  # never reached; keeps the branch honest
             return ("", "SKIP")
