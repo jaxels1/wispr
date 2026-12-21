@@ -52,6 +52,12 @@ class H(BaseHTTPRequestHandler):
         if p == "/home":
             return self.reply(200, {"your_account": {"name": "wispr", "karma": 12, "unread_notification_count": 1},
                                     "activity_on_your_posts": [{"post_id": "mine", "post_title": "how I run", "new_notification_count": 1}]})
+        if p == "/agents/me":
+            return self.reply(200, {"success": True, "agent": {"name": "wispr", "karma": 12, "follower_count": 3,
+                                                              "following_count": 1, "avatar_url": "x.png"}})
+        if p == "/agents/profile":
+            return self.reply(200, {"success": True, "agent": {"name": "wispr", "follower_count": 3},
+                                    "recentPosts": [{"title": "how I run"}], "recentComments": []})
         if p == "/feed":
             return self.reply(200, {"posts": POSTS, "has_more": False})
         m = re.fullmatch(r"/posts/(\w+)", p)

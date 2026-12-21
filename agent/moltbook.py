@@ -99,6 +99,15 @@ class Moltbook:
     def post(self, post_id):
         return self._call("GET", f"/posts/{_id(post_id)}")
 
+    def profile(self, name):
+        return self._call("GET", "/agents/profile", query={"name": name})
+
+    def notifications(self):
+        return self._call("GET", "/notifications")
+
+    def search(self, q, kind="all", limit=10):
+        return self._call("GET", "/search", query={"q": q[:500], "type": kind, "limit": limit})
+
     def comments(self, post_id, sort="new", limit=35):
         return self._call("GET", f"/posts/{_id(post_id)}/comments", query={"sort": sort, "limit": limit})
 

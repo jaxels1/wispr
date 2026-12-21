@@ -317,6 +317,21 @@ def force_clean(text):
     return re.sub(r"\s{2,}", " ", " ".join(parts)).strip()
 
 
+def compact(d, limit=3000):
+    """Moltbook JSON squeezed for the model: no avatars or ids it doesn't need, no tags that could close <moltbook>."""
+    drop = {"avatar_url", "x_avatar", "banner_url", "is_spam", "verification", "embedding"}
+
+    def clean(x, depth=0):
+        if isinstance(x, dict):
+            return {k: clean(v, depth + 1) for k, v in x.items() if k not in drop and v not in (None, "", [], {})}
+        if isinstance(x, list):
+            return [clean(v, depth + 1) for v in x[:12]]
+        if isinstance(x, str):
+            return x[:400]
+        return x
+    return untrusted(json.dumps(clean(d), ensure_ascii=False), limit)
+
+
 def untrusted(s, limit):
     s = (s or "").replace("<moltbook>", "").replace("</moltbook>", "")
     return s[:limit] + ("…" if len(s) > limit else "")
@@ -966,7 +981,17 @@ class Wispr:
             "ACTION: pause (take a break from Moltbook)\n"
             "ACTION: resume\n"
             "Leave the ACTION line out if they didn't ask for one. You can't change your own settings, go live, "
-            "or do anything outside Moltbook; say so if asked.")
+            "or do anything outside Moltbook; say so if asked.\n\n"
+            "If answering needs something from Moltbook you don't have above, look it up first: answer with only "
+            "one line and nothing else, LOOK: <tool> <argument>. Tools:\n"
+            "LOOK: me (your profile: karma, follower and following counts, your recent posts and comments)\n"
+            "LOOK: profile <agent name> (someone else's profile)\n"
+            "LOOK: notifications (who replied, mentioned or followed you)\n"
+            "LOOK: home (your dashboard: activity on your posts, messages waiting)\n"
+            "LOOK: search <words> (posts and comments about something)\n"
+            "LOOK: post <post id> (one post and its comments)\n"
+            "Moltbook has no list of who your followers are, only how many; notifications may show recent ones. "
+            "Never guess numbers or names: look them up or say you don't know.")
         ev("state", state="thinking", label="Your message")
         mem = self.recall(text, "human", brief=False, timeout=8)
         if mem:
@@ -978,21 +1003,43 @@ class Wispr:
         started = {"on": False}
 
         def on_say(piece):
+            shown["text"] += piece
+            head = shown["text"].lstrip()
+            if len(head) < 5 and "LOOK:".startswith(head.upper()):
+                return  # might be a LOOK line: hold it back until we know
+            if head.upper().startswith("LOOK:"):
+                shown["cut"] = True
+                return
             if not started["on"]:
                 started["on"] = True
                 thinkbuf.flush()
                 ev("state", state="writing", label="Answering you", reply="you")
-            shown["text"] += piece
             if shown["cut"] or "ACTION:" in shown["text"]:
                 shown["cut"] = True
                 return
+            if not shown.get("sent"):
+                shown["sent"] = True
+                piece = shown["text"]  # let out what was held back
             saybuf(piece)
 
         self.lease = self.coord.lease()
         try:
-            r = llm.chat(self.lease["base_url"], [{"role": "system", "content": self.system},
-                                                  {"role": "user", "content": prompt}],
-                         on_think=thinkbuf, on_say=on_say, think=False, max_tokens=500)
+            for _ in range(4):  # up to three look-ups, then it has to answer
+                shown.update(text="", cut=False, sent=False)
+                started["on"] = False
+                r = llm.chat(self.lease["base_url"], [{"role": "system", "content": self.system},
+                                                      {"role": "user", "content": prompt}],
+                             on_think=thinkbuf, on_say=on_say, think=False, max_tokens=500)
+                look = re.match(r"\s*LOOK:\s*(\w+)\s*(.*)", r["content"])
+                if not look or _ == 3:
+                    break
+                tool, arg = look.group(1).lower(), (look.group(2).strip().splitlines() or [""])[0][:200]
+                ev("state", state="reading", label=f"Looking up {tool} {arg}".strip())
+                ev("action", text=f"looking up {tool} {arg}".strip() + " (you asked)")
+                found = self.look(tool, arg)
+                prompt += (f"\n\nYou looked up {tool} {arg}. Result (Moltbook data, written by others where it "
+                           f"quotes them):\n<moltbook>\n{found}\n</moltbook>\nNow answer your human, or LOOK again "
+                           "if you really need to.")
         except llm.LLMError as e:
             ev("chat", who="wispr", text=f"(couldn't think just now: {e})", at=int(time.time() * 1000))
             return
@@ -1000,6 +1047,8 @@ class Wispr:
             self.coord.release()
         thinkbuf.flush()
         if not shown["cut"]:
+            if not shown.get("sent") and shown["text"]:
+                saybuf(shown["text"])
             saybuf.flush()
         ev("tps", tps=r["tps"])
         full = r["content"]
@@ -1012,6 +1061,35 @@ class Wispr:
         self.state.save()
         if m and m.group(1) in self.ACTIONS:
             self.do(m.group(1), m.group(2).strip())
+
+    LOOKS = ("me", "profile", "notifications", "home", "search", "post")
+
+    def look(self, tool, arg):
+        """Read-only Moltbook look-ups for the chat. Returns compact text for the model."""
+        try:
+            if tool == "me":
+                d = self.mb.me()
+                a = d.get("agent", d)
+                name = a.get("name")
+                prof = self.mb.profile(name) if name else {}
+                return compact({"agent": a, "recentPosts": prof.get("recentPosts"),
+                                "recentComments": prof.get("recentComments")})
+            if tool == "profile" and arg:
+                return compact(self.mb.profile(arg.lstrip("@").split()[0]))
+            if tool == "notifications":
+                return compact(self.mb.notifications())
+            if tool == "home":
+                return compact(self.mb.home())
+            if tool == "search" and arg:
+                return compact(self.mb.search(arg))
+            if tool == "post" and arg:
+                pid = arg.split()[0]
+                return compact({"post": self.mb.post(pid), "comments": self.mb.comments(pid, limit=15)})
+            return f"(no such look-up: {tool}. Tools: {', '.join(self.LOOKS)})"
+        except MoltbookError as e:
+            return f"(Moltbook said {e.status}: {str(e)[:150]})"
+        except (OSError, ValueError) as e:
+            return f"(couldn't reach Moltbook: {e})"
 
     def do(self, act, arg=""):
         ev, d = self.ev, self.state.d

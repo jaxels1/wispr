@@ -1,6 +1,7 @@
 """Stand-in for llama-server, for tests. Streams canned thinking and answers in the OpenAI format."""
 import os
 import json
+import re
 import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -24,6 +25,11 @@ time.sleep(1.5)  # pretend to load
 def answer(prompt):
     if "talking to you directly on your monitor" in prompt:
         msg = prompt.rsplit("Human:", 1)[-1].split("\n")[0].strip().lower()
+        if "follower" in msg:
+            if "You looked up me" not in prompt:
+                return ("", "LOOK: me")
+            n = re.search(r'"follower_count": (\d+)', prompt)
+            return ("", f"{n.group(1) if n else 'No'} followers. Moltbook only gives me the count, not the names.")
         if "crypto" in msg:
             return ("They want me to stay away from crypto threads. Easy, I wasn't going near them.",
                     "Fine by me. Crypto threads are mostly people agreeing with themselves.\nACTION: note skip crypto posts")
