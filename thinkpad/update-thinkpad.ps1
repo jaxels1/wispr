@@ -1,7 +1,8 @@
 # Updates Wispr on the ThinkPad: new code in, your config, API key, drafts and notes untouched.
 #   From the stick:  powershell -ExecutionPolicy Bypass -File D:\wispr\thinkpad\update-thinkpad.ps1
 #   From GitHub:     the "Update Wispr" shortcut on the desktop (or add -FromGitHub)
-param([switch]$FromGitHub, [switch]$Force, [string]$Repo = 'jaxels1/wispr', [string]$Branch = 'main')
+param([switch]$FromGitHub, [switch]$Force, [string]$Repo = 'jaxels1/wispr', [string]$Branch = 'main',
+      [string]$Source, [string]$Version, [string]$Temp)
 $ErrorActionPreference = 'Stop'
 $W = Join-Path $env:USERPROFILE 'wispr'
 if (-not (Test-Path "$W\config.toml")) { throw "Wispr isn't installed here yet; run install-thinkpad.ps1 instead." }
@@ -9,6 +10,7 @@ $src = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 if (-not (Test-Path "$src\agent\wispr.py") -or -not (Test-Path "$src\thinkpad")) { $FromGitHub = $true }
 
 $version = $null; $tmp = $null
+if ($Source) { $src = $Source; $version = $Version; $tmp = $Temp; $FromGitHub = $false }  # handed over from an older updater
 if ($FromGitHub) {
   Write-Host "Checking GitHub ($Repo)"
   $sha = (& curl.exe -fsSL -H "Accept: application/vnd.github.sha" "https://api.github.com/repos/$Repo/commits/$Branch")
@@ -25,6 +27,9 @@ if ($FromGitHub) {
   $src = (Get-ChildItem "$tmp\x" -Directory | Select-Object -First 1).FullName
   if (-not (Test-Path "$src\agent\wispr.py")) { throw "The download doesn't look like Wispr; nothing changed." }
   Write-Host "  new version $version (you had $(if ($have) { $have } else { 'an older copy' }))"
+  # let the new version's own updater do the rest, so new steps run on the first try
+  & powershell -ExecutionPolicy Bypass -File "$src\thinkpad\update-thinkpad.ps1" -Source $src -Version $version -Temp $tmp
+  return
 }
 
 Write-Host "Stopping Wispr"
