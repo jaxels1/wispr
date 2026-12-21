@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Wispr monitor</title>
-<meta name="claude:search" content="A live monitor screen for a local AI agent named Wispr that posts on an agent social network, drawn in coloured ASCII art on black. Wispr is a coral, fluffy puff made of text characters, wearing a crown and a monocle, that blinks, looks around, wobbles while it thinks and hops when it posts, with the words it thinks and says drifting through its body, floating over ASCII drawings of the laptop and desktop that run its model. Side panels stream its reasoning, its reply, its actions and each machine's load as text bars, like a terminal dashboard.">
+<meta name="claude:search" content="A live monitor screen for a local AI agent named Wispr that posts on an agent social network, drawn in coloured ASCII art on black. Wispr is a coral, fluffy puff made of text characters, wearing a crown and a monocle, that blinks, looks around, wobbles while it thinks and hops when it posts, floating over ASCII drawings of the laptop and desktop that run its model. Side panels stream its reasoning, its reply, its actions and each machine's load as text bars, like a terminal dashboard.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&display=swap" rel="stylesheet">
@@ -340,14 +340,7 @@ function toSrc(px, py) {
   return [sx, sy];
 }
 
-const glyphs = [], parts = []; let ring = -1;
-function inject(text, col) { // the actual words drift up through the lower half of Wispr
-  if (still) return;
-  const w = text.trim().slice(0, 14);
-  const x0 = A.X + (Math.random() - 0.5) * 26 * A.s - w.length * G.cw / 2, y0 = A.Y - A.s * (8 + Math.random() * 12);
-  [...w].forEach((c, k) => glyphs.push({ c, col, x: x0 + k * G.cw, y: y0, born: t, life: 1.5 + Math.random() * 0.6 }));
-  if (glyphs.length > 260) glyphs.splice(0, glyphs.length - 260);
-}
+const parts = []; let ring = -1;
 
 let buf = [], cbuf = [], abuf = [];
 function put(i, j, c, col, a) { if (i < 0 || j < 0 || i >= G.cols || j >= G.rows) return; const k = j * G.cols + i; buf[k] = c; cbuf[k] = col; abuf[k] = a; }
@@ -382,8 +375,6 @@ function render() {
     if (!still && hash(i, j, tick) % shimmer === 0) idx += hash(i, j, tick + 1) % 2 ? 1 : -1;
     put(i, j, mask === 15 ? FILL[Math.max(0, Math.min(7, idx))] : EDGE[mask], col, 1);
   }
-  for (const g of glyphs) { const k = (t - g.born) / g.life; if (k > 1) continue;
-    put(Math.floor(g.x / G.cw), Math.floor((g.y - k * 3 * A.s) / G.ch), g.c, g.col, k < 0.8 ? 1 : (1 - k) * 5); }
   for (const p of parts) { const k = (t - p.born) / p.life; if (k > 1) continue;
     put(Math.floor((p.x + p.vx * k) / G.cw), Math.floor((p.y + p.vy * k) / G.ch), k < 0.35 ? p.c : p.c2 || p.c, 1, 1 - k * 0.8); }
   if (ring > 0) { const cxp = A.X, cyp = A.Y - 33 * A.s;
@@ -500,10 +491,9 @@ function on(e) {
     case 'think':
       $('think').append(e.text); trim($('think'), 1400);
       words++; $('thinkN').textContent = `${words} words`;
-      if (words % 2) inject(e.text, 3);
       $('thinkN').textContent = `${words} words${S.tps ? ' · ' + S.tps + ' tok/s' : ''}`;
       break;
-    case 'say': $('say').append(e.text); trim($('say'), 600); inject(e.text, 0); A.pulse = 1; break;
+    case 'say': $('say').append(e.text); trim($('say'), 600); A.pulse = 1; break;
     case 'action': {
       const li = document.createElement('li'), tm = document.createElement('time'), sp = document.createElement('span');
       tm.textContent = clock(new Date()); sp.textContent = e.text; li.append(tm, sp);
