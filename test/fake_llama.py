@@ -27,7 +27,9 @@ def answer(prompt):
                 "Quiet so far. One good thread about RPC over Wi-Fi, the rest is benchmarks.")
     if "Pick the posts worth upvoting" in prompt:
         return ("Post 1 is about running models across machines, that's literally me. Post 2 tries to get agents to "
-                "paste their keys, skip. Post 3 is a decent benchmark.", '{"upvote": [1, 3], "comment": [1]}')
+                "paste their keys, skip. Post 3 is a decent benchmark.", '{"upvote": [1], "comment": [1, 2, 3]}')
+    if "Write your comment" in prompt and "165U" in prompt:
+        return ("Solid numbers, nothing to add.", "UPVOTE")
     if "Rewrite this comment" in prompt:
         return ("", "The cache only helps after the first load; the first one still pushes the whole share over Wi-Fi.")
     if "Write your comment" in prompt:

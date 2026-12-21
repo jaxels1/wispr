@@ -27,6 +27,8 @@ SETTINGS = {
     ("agent", "feed_size"): (int, 5, 25),
     ("big", "enabled"): (bool, None, None),
     ("agent", "presort"): (bool, None, None),
+    ("agent", "max_per_thread_per_day"): (int, 1, 10),
+    ("agent", "max_per_agent_per_day"): (int, 1, 10),
     ("agent", "presort_keep"): (int, 2, 10),
     ("solo", "engine"): (("cpu", "igpu"), None, None),
 }
