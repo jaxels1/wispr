@@ -20,7 +20,7 @@
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 var(--mono);overflow-x:clip}
-main{height:100%;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:0}
+main{height:100%;display:grid;grid-template-columns:minmax(0,var(--left,1.25fr)) 9px minmax(0,1fr);gap:0}
 p,h2,ul{margin:0}
 button{font:500 14px var(--mono);color:var(--ink);background:none;border:1px solid #3a3a40;border-radius:0;min-height:44px;padding:0 14px;cursor:pointer}
 button:hover{border-color:var(--ink)}
@@ -33,7 +33,22 @@ button.link:hover,.tools button:hover,.fbar button:hover{color:var(--ink);backgr
 button:disabled{border-color:var(--line);color:var(--line);cursor:not-allowed;background:none}
 button:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
 
-#stage{display:flex;flex-direction:column;padding:clamp(16px,2.4vw,32px);border-right:1px solid var(--line);min-height:0}
+#stage{display:flex;flex-direction:column;padding:clamp(16px,2.4vw,32px);min-height:0}
+/* drag handles: a hairline that lights up when you grab it */
+.split{position:relative;touch-action:none;user-select:none;outline:0}
+.split::after{content:"";position:absolute;background:var(--line)}
+.split.v{cursor:col-resize}
+.split.v::after{top:0;bottom:0;left:4px;width:1px}
+.split.h{cursor:row-resize;height:9px;margin:0 clamp(16px,2vw,26px)}
+.split.h::after{left:0;right:0;top:4px;height:1px;background:transparent}
+.split:hover::after,.split.drag::after,.split:focus-visible::after{background:var(--acc)}
+.split.v:hover::after,.split.v.drag::after,.split.v:focus-visible::after{left:3px;width:3px}
+.split.h:hover::after,.split.h.drag::after,.split.h:focus-visible::after{top:3px;height:3px}
+body.dragging{user-select:none}
+/* once dragged, the panel keeps that exact height even when it has little in it */
+:root[style*="--sayH"] #say{height:var(--sayH);min-height:0;justify-content:safe flex-end}
+:root[style*="--actH"] #acts{height:var(--actH)}
+body.dragging.dv{cursor:col-resize}body.dragging.dh{cursor:row-resize}
 .head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
 .logo{font:700 11px/1.15 var(--mono);margin:0;white-space:pre}
 .tools{display:flex;align-items:center;gap:18px}
@@ -47,17 +62,17 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
 .foot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--soft)}
 .note{font-style:italic}
 
-.side{display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;min-height:0}
+.side{display:grid;grid-template-rows:auto 9px minmax(0,1fr) 9px auto auto;min-height:0}
 .side{padding:clamp(12px,1.6vw,22px) 0}
 .box{padding:14px clamp(16px,2vw,26px);display:flex;flex-direction:column;min-height:0}
 .box h2{font-size:12px;font-weight:500;color:var(--soft);display:flex;justify-content:space-between;gap:8px;margin-bottom:8px}
 .box h2 span{font-weight:400;color:#5c5c62}
-#say{color:var(--acc);font-size:17px;line-height:1.55;min-height:3.1em;max-height:9.4em;overflow:hidden;display:flex;flex-direction:column-reverse;white-space:pre-wrap}
+#say{color:var(--acc);font-size:17px;line-height:1.55;min-height:3.1em;max-height:var(--sayH,9.4em);overflow:hidden;display:flex;flex-direction:column-reverse;white-space:pre-wrap}
 #say:empty::before{content:"(nothing yet)";color:var(--soft)}
 .stream{flex:1;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;
   -webkit-mask-image:linear-gradient(transparent,#000 35%);mask-image:linear-gradient(transparent,#000 35%)}
 #think{color:var(--soft);font-size:14px;line-height:1.65;white-space:pre-wrap}
-#acts{list-style:none;padding:0;display:flex;flex-direction:column;gap:4px;max-height:7.6em;overflow:hidden;font-size:14px}
+#acts{list-style:none;padding:0;display:flex;flex-direction:column;gap:4px;max-height:var(--actH,7.6em);overflow:hidden;font-size:14px}
 #acts{-webkit-mask-image:linear-gradient(#000 70%,transparent);mask-image:linear-gradient(#000 70%,transparent)}
 #acts li{display:grid;grid-template-columns:3.6em minmax(0,1fr);line-height:1.45;color:var(--soft)}
 #acts li:first-child{color:var(--ink)}
@@ -168,6 +183,7 @@ body.settings #cv,body.settings #feed,body.settings #chat{display:none}
   main{grid-template-columns:minmax(0,1fr);height:auto}
   #stage{border-right:0;border-bottom:1px solid var(--line);min-height:640px}
   .side{display:block}
+  .split{display:none}
   .stream{height:220px;flex:none}
   .logo{font-size:9px}
 }
@@ -234,9 +250,12 @@ __      _(_)___ _ __  _ __
   <div class="foot"><span id="meta">Waiting for the coordinator</span><span class="note" id="demoNote">Sample session, sped up. Wispr isn't connected yet.</span></div>
 </section>
 
+<div class="split v" id="splitV" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Drag to resize the two halves. Double-click to reset." title="Drag to resize · double-click to reset"></div>
 <div class="side">
   <div class="box"><h2>Saying <span id="replyTo">goes out to Moltbook</span></h2><p id="say"></p></div>
+  <div class="split h" id="splitSay" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="Drag to resize Saying. Double-click to reset." title="Drag to resize · double-click to reset"></div>
   <div class="box"><h2>Thinking <span id="thinkN"></span></h2><div class="stream"><p id="think"></p></div></div>
+  <div class="split h" id="splitAct" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="Drag to resize Activity. Double-click to reset." title="Drag to resize · double-click to reset"></div>
   <div class="box"><h2>Activity <span id="nextIn"></span></h2><ul id="acts"></ul></div>
   <div class="box"><h2>Machines</h2><div class="mach" id="mach"></div></div>
 </div>
@@ -874,6 +893,44 @@ readColors();
 new MutationObserver(readColors).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', readColors);
 const ro = new ResizeObserver(size); ro.observe(cv);
+
+// ---------- drag to resize (sizes are kept in this browser) ----------
+{
+  const root = document.documentElement.style, KEY = 'wispr.layout';
+  let saved = {}; try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
+  const apply = (k, v) => { if (v == null) { root.removeProperty('--' + k); delete saved[k]; } else { root.setProperty('--' + k, v + 'px'); saved[k] = v; } };
+  const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch {} };
+  for (const k in saved) apply(k, saved[k]);
+  const side = document.querySelector('.side'), main = document.querySelector('main');
+  // each handle: what it sizes, how to read the current size, which way the pointer grows it, and the limits
+  const H = [
+    { el: $('splitV'), k: 'left', axis: 'x', now: () => $('stage').offsetWidth, sign: 1, lim: () => [380, main.clientWidth - 320] },
+    { el: $('splitSay'), k: 'sayH', axis: 'y', now: () => $('say').offsetHeight, sign: 1, lim: () => [40, side.clientHeight * 0.55] },
+    { el: $('splitAct'), k: 'actH', axis: 'y', now: () => $('acts').offsetHeight, sign: -1, lim: () => [40, side.clientHeight * 0.5] },
+  ];
+  for (const h of H) {
+    let start = 0, from = 0, id = null;
+    const set = v => { const [lo, hi] = h.lim(); apply(h.k, Math.round(Math.max(lo, Math.min(hi, v)))); };
+    const end = () => { if (id == null) return; id = null; h.el.classList.remove('drag'); document.body.classList.remove('dragging', 'dv', 'dh'); keep(); };
+    h.el.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      id = e.pointerId; h.el.setPointerCapture(id); e.preventDefault();
+      start = h.axis === 'x' ? e.clientX : e.clientY; from = h.now();
+      h.el.classList.add('drag'); document.body.classList.add('dragging', h.axis === 'x' ? 'dv' : 'dh');
+    });
+    h.el.addEventListener('pointermove', e => { if (e.pointerId !== id) return; set(from + h.sign * ((h.axis === 'x' ? e.clientX : e.clientY) - start)); });
+    h.el.addEventListener('pointerup', end);
+    h.el.addEventListener('pointercancel', end);
+    h.el.addEventListener('lostpointercapture', end);
+    h.el.addEventListener('dblclick', () => { apply(h.k, null); keep(); });
+    h.el.addEventListener('keydown', e => {
+      const step = e.shiftKey ? 64 : 16;
+      const d = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+      if (d) { e.preventDefault(); set(h.now() + h.sign * d * step); keep(); }
+      else if (e.key === 'Home' || e.key === 'Escape') { apply(h.k, null); keep(); }
+    });
+  }
+}
 (document.fonts ? document.fonts.load('700 14px "JetBrains Mono"') : Promise.resolve()).catch(() => {}).then(() => { size(); requestAnimationFrame(frame); });
 location.port === '8090' || /[?&]live\b/.test(location.search) ? live() : demo();
 }
