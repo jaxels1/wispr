@@ -128,7 +128,6 @@ class Reader:
 
 # ---------------------------------------------------------------- model runner
 ENGINE_LABEL = {"cpu": "CPU only", "igpu": "iGPU + CPU"}
-BENCH_FILE = "~/wispr/data/bench.json"
 # about 1,000 tokens of plain prose: long enough to time reading, the same text every run
 BENCH_PROMPT = " ".join(
     f"Note {i}: the laptop reads a page of posts, picks a few worth answering, and writes a short reply to each one. "
@@ -166,7 +165,10 @@ class Runner:
         self.reload_wanted = False   # a new solo model was picked; swap it in when nobody's using the model
         self.engine = None           # what the running solo model uses: "cpu" or "igpu"
         self.igpu_failed = None      # why the iGPU engine didn't start; cleared when you pick it again
-        self.bench = load_json(BENCH_FILE) or {"state": "none", "results": {}}
+        # benchmark results live next to Wispr's other data (wispr\data on the ThinkPad)
+        self.bench_file = os.path.join(os.path.dirname(expand(cfg.get("agent", {}).get("state_file", "~/wispr/data/state.json"))),
+                                       "bench.json")
+        self.bench = load_json(self.bench_file) or {"state": "none", "results": {}}
 
     # ---- PC status
     def pc_status(self):
@@ -364,7 +366,7 @@ class Runner:
             self._bench_pub(state="done", note=note, best=best, at=int(time.time()))
         except Exception as ex:  # noqa: BLE001
             self._bench_pub(state="error", note=f"benchmark failed: {str(ex)[:160]}")
-        save_json(BENCH_FILE, self.bench)
+        save_json(self.bench_file, self.bench)
 
     def _complete(self, prompt, n):
         body = json.dumps({"prompt": prompt, "n_predict": n, "cache_prompt": False, "ignore_eos": True,
