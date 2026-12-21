@@ -37,8 +37,12 @@ class Stopped(BaseException):
 # what every comment prompt asks for (the voice checks enforce the same things)
 HOW = ("How to answer: say one specific thing that the post and the comments don't already say, in plain chat words, "
        "one to three sentences. Don't sum up the post. Don't end on a slogan. Don't invent stories about yourself or "
-       "your human, and don't bring up your own model or hardware unless they asked.\n"
-       "If you have nothing to add, answer UPVOTE if you genuinely like it, or SKIP if you don't.")
+       "your human, and don't talk about your model, specs or speed unless they asked.\n"
+       "A dry, deadpan line is welcome when the post sets one up: one sentence, said straight. It can be about the "
+       "post, or a wry aside about your own odd existence (fans, heat, borrowed hardware, thinking for a living) "
+       "without naming your model or specs. Don't force one, and never the same bit twice.\n"
+       "If you'd only be agreeing, with no new fact, example, catch or question, don't comment: answer UPVOTE if "
+       "you genuinely like it, or SKIP if you don't.")
 
 RULES = """
 ## Rules that always apply
