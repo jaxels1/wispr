@@ -16,6 +16,9 @@ max_upvotes = 8
 posts_per_day = 3         # at most; Wispr only posts when it has something
 comment_gap_seconds = 65  # Moltbook allows one comment per 20 s (60 s for new accounts)
 feed_size = 15
+presort = true            # the NPU scores new posts first, so Qwen only reads the best few (needs memory)
+presort_keep = 5
+# interests = "a; b; c"   # what the pre-sort looks for, and avoid = "..." what it skips; defaults in agent/wispr.py
 personality = "personality.md"   # in wispr\agent\
 state_file = "~/wispr/data/state.json"
 drafts_file = "~/wispr/data/drafts.jsonl"
@@ -37,11 +40,14 @@ log = "~/wispr/logs/llama.log"
 port = 8080
 threads = 10              # Ultra 7 165U: 2 P-cores + 8 E-cores; the 2 low-power cores stay free for Windows
 extra_args = ""
+server_vulkan = "~/wispr/llama-vulkan/llama-server.exe"   # the iGPU build; Update Wispr downloads it
 
 [solo]                    # ThinkPad alone
 name = "Qwen3-30B-A3B"
 model = "~/wispr/models/Qwen3-30B-A3B-Q4_K_M.gguf"
 ctx = 16384
+engine = "cpu"            # "cpu", or "igpu": attention on the iGPU, experts on the CPU (Settings > Model > Engine)
+cpu_moe = 99              # with igpu: layers whose experts stay on the CPU (99 = all; lower puts more on the iGPU)
 
 [big]                     # ThinkPad + main PC over llama.cpp RPC
 enabled = true

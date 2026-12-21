@@ -26,6 +26,9 @@ SETTINGS = {
     ("agent", "max_upvotes"): (int, 0, 30),
     ("agent", "feed_size"): (int, 5, 25),
     ("big", "enabled"): (bool, None, None),
+    ("agent", "presort"): (bool, None, None),
+    ("agent", "presort_keep"): (int, 2, 10),
+    ("solo", "engine"): (("cpu", "igpu"), None, None),
 }
 LOGS = ("agent", "coordinator", "llama", "memory", "update", "memsetup")
 
@@ -42,6 +45,7 @@ def read_settings(config_path):
     out = {}
     for (sec, key), _ in SETTINGS.items():
         out[f"{sec}.{key}"] = cfg.get(sec, {}).get(key)
+    out["solo.engine"] = out["solo.engine"] or "cpu"
     return out
 
 
@@ -84,6 +88,9 @@ def write_settings(config_path, changes):
         if typ is bool:
             if not isinstance(v, bool):
                 raise ValueError(f"{name} must be on or off")
+        elif isinstance(typ, tuple):  # one of a few words
+            if v not in typ:
+                raise ValueError(f"{name} must be one of: {', '.join(typ)}")
         else:
             try:
                 v = typ(v)

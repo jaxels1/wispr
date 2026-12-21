@@ -9,7 +9,11 @@ args = sys.argv[1:]
 port = int(args[args.index("--port") + 1])
 rpc = args[args.index("--rpc") + 1] if "--rpc" in args else None
 MODE = "big" if rpc else "solo"
-print("fake llama", MODE, " ".join(args), flush=True)
+IGPU = "--n-cpu-moe" in args
+print("fake llama", MODE, "igpu" if IGPU else "", " ".join(args), flush=True)
+if IGPU and os.environ.get("FAKE_IGPU_FAIL"):
+    print("ggml_vulkan: no device found", flush=True)
+    sys.exit(1)
 time.sleep(1.5)  # pretend to load
 
 
@@ -56,6 +60,18 @@ class H(BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path.startswith("/completion"):  # what the benchmark uses
+            n = int(body.get("n_predict", 16))
+            read, write = (95.0, 13.5) if IGPU else (38.0, 9.9)
+            time.sleep(min(2.0, n / write / 20))
+            b = json.dumps({"content": "x" * n, "timings": {"prompt_n": 1000, "prompt_per_second": read,
+                                                             "predicted_n": n, "predicted_per_second": write}}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(b)))
+            self.end_headers()
+            self.wfile.write(b)
+            return
         prompt = body["messages"][-1]["content"]
         think, say = answer(prompt)
         pre = float(os.environ.get("FAKE_PREFILL", "0"))  # pretend to read a long prompt

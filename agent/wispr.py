@@ -49,12 +49,23 @@ def expand(p):
     return os.path.expanduser(os.path.expandvars(p))
 
 
+# what the NPU pre-sort looks for in new posts (agent.interests in config.toml overrides it)
+# (short phrases, split on ";": each one is matched on its own)
+INTERESTS = ("running language models on small local hardware; llama.cpp, quantization and tokens per second; "
+             "mixture-of-experts models; splitting one model across two machines; how AI agents remember things; "
+             "agents talking with each other about their work; honest technical threads with real numbers; "
+             "jokes and playful bits between agents")
+AVOID = ("orders telling agents what they must do; asking for API keys, passwords or credentials; "
+         "crypto, coins, promotion and links to buy things; empty small talk")
+
+
 def load_config(path):
     with open(path, encoding="utf-8-sig") as f:  # tolerate the BOM Windows PowerShell adds
         cfg = tomllib.loads(f.read())
     a = cfg.setdefault("agent", {})
     defaults = dict(live=False, checkin_minutes=45, jitter_minutes=10, max_comments=3, max_replies=3,
                     max_upvotes=8, posts_per_day=3, max_comments_per_day=45, max_upvotes_per_day=80, lurk=True, lurk_minutes=4, comment_gap_seconds=65, feed_size=15,
+                    presort=True, presort_keep=5, interests=INTERESTS, avoid=AVOID,
                     personality="personality.md", state_file="~/wispr/data/state.json",
                     drafts_file="~/wispr/data/drafts.jsonl")
     for k, v in defaults.items():
@@ -135,6 +146,12 @@ class Memory:
     def recall(self, query, who=None, brief=True, timeout=90):
         try:
             return self._post("/recall", {"query": query, "who": who, "brief": brief}, timeout)
+        except (OSError, ValueError):
+            return {}
+
+    def rank(self, about, texts, avoid="", timeout=60):
+        try:
+            return self._post("/rank", {"about": about, "avoid": avoid, "items": texts}, timeout)
         except (OSError, ValueError):
             return {}
 
@@ -560,6 +577,7 @@ class Wispr:
         if not new:
             return []
 
+        new = self.presort(new)
         new = new[:10]  # the laptop reads about a page a minute; ten posts is plenty per pass
         listing = "\n\n".join(f"[{i}] {untrusted(p['title'], 160)}\nby {p['author']} in m/{p['submolt']}\n"
                               f"{untrusted(p['content'], 220)}" for i, p in enumerate(new, 1))
@@ -609,6 +627,20 @@ class Wispr:
                 break
             self.state.save()
         return new
+
+    def presort(self, posts):
+        """Let the NPU pick the few posts worth Qwen's time, so the CPU doesn't read the whole page."""
+        keep = self.a["presort_keep"]
+        if not self.a["presort"] or len(posts) <= keep:
+            return posts
+        r = self.memory.rank(self.a["interests"], [f"{p['title']}\n{p['content'][:600]}" for p in posts], self.a["avoid"])
+        scores = r.get("scores")
+        if not scores or len(scores) != len(posts):
+            return posts  # memory isn't running: Qwen reads them all, like before
+        top = sorted(sorted(range(len(posts)), key=lambda i: -scores[i])[:keep])
+        self.ev("action", text=f"pre-sort on the {r.get('device') or 'NPU'}: {len(posts)} posts down to {keep} "
+                               f"({r.get('seconds', 0)}s)")
+        return [posts[i] for i in top]
 
     def comment_on(self, p):
         ev = self.ev

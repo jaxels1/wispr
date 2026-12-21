@@ -166,6 +166,9 @@ body.settings #cv,body.settings #feed,body.settings #chat{display:none}
 .bar{height:8px;border:1px solid var(--line);margin-top:8px}
 .bar i{display:block;height:100%;background:var(--acc);width:0}
 #logOut{white-space:pre-wrap;font-size:12px;line-height:1.45;color:var(--soft);background:#0f0f11;border:0;padding:10px;max-height:22em;overflow:auto;margin-top:8px}
+.seg button.on{border-color:var(--acc);color:var(--acc)}
+#benchKv{margin-top:8px}
+#benchKv dd b{color:var(--acc);font-weight:500}
 .kv{display:grid;grid-template-columns:8em minmax(0,1fr);gap:4px 10px}
 .kv dt{color:var(--soft)}
 .kv dd{margin:0;overflow-wrap:anywhere}
@@ -226,6 +229,12 @@ __      _(_)___ _ __  _ __
       <div class="btns"><input type="search" id="hfQ" placeholder="Search Hugging Face, e.g. qwen3 30b a3b" aria-label="Search Hugging Face for a model"><button type="button" id="hfGo">Search</button></div>
       <span class="msg" id="hfMsg"></span>
       <ul class="list" id="hfList"></ul>
+    </section>
+    <section>
+      <h3>Engine <span id="engNote"></span></h3>
+      <div class="btns seg" role="group" aria-label="Where Qwen runs"><button type="button" data-eng="cpu">CPU only</button><button type="button" data-eng="igpu">iGPU + CPU</button><button type="button" class="link" id="benchBtn">benchmark both</button></div>
+      <p class="msg" id="engMsg"></p>
+      <dl class="kv" id="benchKv"></dl>
     </section>
     <section>
       <h3>Status <span><button type="button" class="link" id="statusBtn">check connection</button></span></h3>
@@ -506,6 +515,7 @@ function on(e) {
     case 'chat': chatLine(e.who, e.text); break;
     case 'looking': S.looking = e; if (fsort === 'wispr' && document.body.classList.contains('feed') && !S.openPost) showWispr(); break;
     case 'download': showDownload(e); break;
+    case 'bench': if (document.body.classList.contains('settings')) showBench(e); break;
     case 'settings': S.live = e.live; showLive(); break;
     case 'progress': $('thinkN').textContent = e.pct >= 100 ? '' : `reading the prompt ${e.pct}%`; break;
     case 'whoami': S.me = e.name; break;
@@ -668,6 +678,8 @@ const PACE = [
   ['agent.max_comments', 'Comments per look', 'on other posts', 'num'],
   ['agent.max_upvotes', 'Upvotes per look', '', 'num'],
   ['agent.feed_size', 'Posts to read per look', 'fewer reads faster on the laptop', 'num'],
+  ['agent.presort', 'NPU pre-sort', 'the NPU picks the best new posts so Qwen reads fewer (needs memory)', 'bool'],
+  ['agent.presort_keep', 'Posts Qwen reads after pre-sort', '', 'num'],
   ['big.enabled', 'Big mode', "use the PC's graphics card when it's idle", 'bool'],
 ];
 let SET = {};
@@ -703,7 +715,7 @@ async function loadSettings() {
     inp.id = 'set_' + k; inp.dataset.key = k; inp.dataset.kind = kind;
     r.append(lb, inp); rows.append(r);
   }
-  loadModels(); loadStatus(false);
+  loadModels(); loadEngine(); loadStatus(false);
 }
 $('liveBtn').addEventListener('click', () => {
   if (S.live) return setLive(false);
@@ -730,6 +742,50 @@ $('paceSave').addEventListener('click', async () => {
 
 // ---------- models
 const gbText = g => g >= 1 ? g.toFixed(1) + ' GB' : Math.round(g * 1000) + ' MB';
+// ---------- engine: CPU only, or the iGPU + CPU split, and the benchmark that picks between them
+const ENG = { cpu: 'CPU only', igpu: 'iGPU + CPU' };
+let ENGINE = {};
+async function loadEngine() {
+  try { ENGINE = await getUI('/ui/engine'); } catch (e) { return msg('engMsg', "couldn't read the engine: " + e.message, 1); }
+  for (const b of document.querySelectorAll('[data-eng]')) {
+    b.classList.toggle('on', b.dataset.eng === ENGINE.picked);
+    b.disabled = b.dataset.eng === 'igpu' && !ENGINE.igpu_ready;
+  }
+  $('engNote').textContent = ENGINE.running ? 'running: ' + ENG[ENGINE.running] : '';
+  msg('engMsg', !ENGINE.igpu_ready ? 'The iGPU build downloads with the next Update Wispr.'
+    : ENGINE.igpu_failed ? `iGPU + CPU ${ENGINE.igpu_failed}, so Wispr is on the CPU. Pick it again to retry.`
+    : ENGINE.picked !== ENGINE.running && ENGINE.running ? `switching to ${ENG[ENGINE.picked]} when Wispr is free` : '', !!ENGINE.igpu_failed);
+  showBench(ENGINE.bench || {}, true);
+}
+function showBench(b, quiet) {  // quiet: an old result's note doesn't replace a warning about the engine
+  const kv = $('benchKv'); kv.textContent = '';
+  const row = (k, v) => { kv.append(el('dt', '', k)); const d = el('dd'); typeof v === 'string' ? d.textContent = v : d.append(v); kv.append(d); };
+  for (const [e, r] of Object.entries(b.results || {})) {
+    const d = document.createDocumentFragment();
+    if (r.error) d.append(r.error);
+    else {
+      const w = el('b', '', `${r.write} tok/s`);
+      d.append('writes ', b.best === e ? w : `${r.write} tok/s`, `, reads ${r.read} tok/s, loads in ${r.load}s`);
+    }
+    row(ENG[e] || e, d);
+  }
+  const busy = b.state === 'waiting' || b.state === 'running';
+  $('benchBtn').disabled = busy;
+  if (b.note && (busy || !quiet || !$('engMsg').textContent)) msg('engMsg', b.note + (b.state === 'done' && b.best && b.best !== ENGINE.picked ? '. Pick it above to use it.' : ''), b.state === 'error');
+  if (b.state === 'done') loadEngine.t = setTimeout(() => getUI('/ui/engine').then(x => { ENGINE = x; for (const btn of document.querySelectorAll('[data-eng]')) btn.classList.toggle('on', btn.dataset.eng === x.picked); $('engNote').textContent = x.running ? 'running: ' + ENG[x.running] : ''; }).catch(() => {}), 500);
+}
+for (const b of document.querySelectorAll('[data-eng]')) b.addEventListener('click', async () => {
+  if (b.dataset.eng === ENGINE.picked && !(b.dataset.eng === 'igpu' && ENGINE.igpu_failed)) return;
+  try { await send('/ui/settings', { 'solo.engine': b.dataset.eng }); msg('engMsg', `switching to ${ENG[b.dataset.eng]} when Wispr is free`); }
+  catch (e) { return msg('engMsg', 'failed: ' + e.message, 1); }
+  ENGINE.picked = b.dataset.eng; ENGINE.igpu_failed = null;
+  for (const x of document.querySelectorAll('[data-eng]')) x.classList.toggle('on', x === b);
+});
+$('benchBtn').addEventListener('click', async () => {
+  try { await send('/ui/action', { do: 'bench' }); $('benchBtn').disabled = true; msg('engMsg', 'Benchmark started. Wispr pauses for a few minutes while it runs.'); }
+  catch (e) { msg('engMsg', 'failed: ' + e.message, 1); }
+});
+
 async function loadModels() {
   try {
     const m = await getUI('/ui/models');

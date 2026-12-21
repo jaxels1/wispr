@@ -12,6 +12,7 @@ Both try the NPU first, then the Intel graphics, then the CPU. Runs in its own P
 Listens on 127.0.0.1 only:
   POST /remember {who, kind, event}       -> writes a memory in the background, returns at once
   POST /recall   {query, who, brief}      -> {"brief": "...", "items": [...]}
+  POST /rank     {about, avoid, items}    -> {"scores": [...]}: how close each post is to what Wispr cares about
   GET  /health                            -> devices, count
 """
 import argparse
@@ -198,6 +199,9 @@ def clean(line):
     return line[:300]
 
 
+QUERY = "Represent this sentence for searching relevant passages: "
+
+
 class Memory:
     def __init__(self, cfg):
         self.cfg = cfg
@@ -261,6 +265,22 @@ class Memory:
             out["seconds"] = round(time.time() - t, 1)
         return out
 
+    def rank(self, about, texts, avoid=""):
+        """Pre-sort for the feed: the embedder on the NPU scores each post against Wispr's interests,
+        so the big model on the CPU only reads the few that matter."""
+        if not self.ready():
+            return None
+        # each interest is its own short search query (bge wants the query prefix); a post scores its best match
+        # and loses half its best match to what Wispr skips (orders to agents, key grabs, spam)
+        qs = [self.models.embed(QUERY + q.strip()) for q in about.split(";") if q.strip()][:12]
+        qa = [self.models.embed(QUERY + q.strip()) for q in avoid.split(";") if q.strip()][:12]
+        out = []
+        for t in texts:
+            v = self.models.embed(t)
+            s = max((cos(q, v) for q in qs), default=0.0) - 0.5 * max((cos(q, v) for q in qa), default=0.0)
+            out.append(round(s, 4))
+        return out
+
     def health(self):
         m = self.models
         return {"ready": self.ready(), "error": self.error, "count": self.store.count(),
@@ -303,6 +323,17 @@ def handler(mem):
                                                       bool(body.get("brief", True))))
                 except Exception as e:  # noqa: BLE001
                     return self._json(500, {"error": str(e)[:200]})
+            if self.path == "/rank":
+                texts = [str(t)[:1500] for t in body.get("items", [])][:40]
+                try:
+                    t = time.time()
+                    scores = mem.rank(str(body.get("about", ""))[:1500], texts, str(body.get("avoid", ""))[:1500])
+                except Exception as e:  # noqa: BLE001
+                    return self._json(500, {"error": str(e)[:200]})
+                if scores is None:
+                    return self._json(503, {"error": mem.error or "still loading"})
+                return self._json(200, {"scores": scores, "seconds": round(time.time() - t, 2),
+                                        "device": mem.models.embed_dev})
             self._json(404, {"error": "not found"})
     return H
 

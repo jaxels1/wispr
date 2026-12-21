@@ -42,7 +42,8 @@ if ($FromGitHub) {
   $version = $sha.Substring(0, 7)
   $have = if (Test-Path "$W\data\version.txt") { (Get-Content "$W\data\version.txt" -Raw).Trim() } else { '' }
   $memOk = Test-Path "$W\models\memory\Phi-3.5-mini-instruct-int4-cw-ov\.done"
-  if ($have -eq $version -and $memOk -and -not $Force) { Write-Host "Already up to date ($version)."; Start-Sleep 3; return }
+  $vkOk = Test-Path "$W\llama-vulkan\llama-server.exe"
+  if ($have -eq $version -and $memOk -and $vkOk -and -not $Force) { Write-Host "Already up to date ($version)."; Start-Sleep 3; return }
   $tmp = Join-Path $env:TEMP ("wispr-update-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
   New-Item -ItemType Directory $tmp | Out-Null
   & curl.exe -fsSL -o "$tmp\wispr.zip" "https://codeload.github.com/$Repo/zip/$sha"
@@ -94,6 +95,24 @@ if ($tmp) { Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue }
 # memory on the NPU: set it up the first time (one-time ~2 GB download)
 if (-not (Test-Path "$W\models\memory\Phi-3.5-mini-instruct-int4-cw-ov\.done") -and (Test-Path "$src\thinkpad\setup-memory.ps1")) {
   try { & "$src\thinkpad\setup-memory.ps1" } catch { Write-Host "Memory setup didn't finish: $($_.Exception.Message). Wispr works without it; run Update Wispr again to retry." -ForegroundColor Yellow }
+}
+
+# the iGPU engine: the same llama.cpp version, Vulkan build (one-time download). Settings > Model picks the engine.
+$Build = 'b13558'
+if (-not (Test-Path "$W\llama-vulkan\llama-server.exe")) {
+  Write-Host "Downloading the iGPU (Vulkan) build of llama.cpp $Build"
+  try {
+    $z = Join-Path $env:TEMP "llama-vulkan-$Build.zip"
+    & curl.exe -fL -o $z "https://github.com/ggml-org/llama.cpp/releases/download/$Build/llama-$Build-bin-win-vulkan-x64.zip"
+    if ($LASTEXITCODE -ne 0) { throw "download failed" }
+    $vk = "$W\llama-vulkan"
+    if (Test-Path $vk) { Remove-Item -Recurse -Force $vk }
+    Expand-Archive -Force $z $vk; Remove-Item $z
+    $exe = Get-ChildItem $vk -Recurse -Filter llama-server.exe | Select-Object -First 1
+    if (-not $exe) { throw "no llama-server.exe in the download" }
+    if ($exe.DirectoryName -ne $vk) { Get-ChildItem $exe.DirectoryName | Move-Item -Destination $vk -Force }  # some zips have a folder inside
+    Write-Host "  done; pick it in Settings > Model > Engine, or press Benchmark there first"
+  } catch { Write-Host "  couldn't get it ($($_.Exception.Message)). Wispr keeps using the CPU; Update Wispr tries again." -ForegroundColor Yellow }
 }
 
 # config.toml written by older installers may start with a byte-order mark; strip it

@@ -127,6 +127,32 @@ class Reader:
 
 
 # ---------------------------------------------------------------- model runner
+ENGINE_LABEL = {"cpu": "CPU only", "igpu": "iGPU + CPU"}
+BENCH_FILE = "~/wispr/data/bench.json"
+# about 1,000 tokens of plain prose: long enough to time reading, the same text every run
+BENCH_PROMPT = " ".join(
+    f"Note {i}: the laptop reads a page of posts, picks a few worth answering, and writes a short reply to each one. "
+    f"It keeps its own notes, checks how many comments it has left today, and waits out the cooldown between them."
+    for i in range(1, 26)) + "\n\nSummary:"
+
+
+def load_json(path):
+    try:
+        with open(expand(path), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def save_json(path, obj):
+    try:
+        os.makedirs(os.path.dirname(expand(path)), exist_ok=True)
+        with open(expand(path), "w", encoding="utf-8") as f:
+            json.dump(obj, f)
+    except OSError:
+        pass
+
+
 class Runner:
     def __init__(self, cfg, hub):
         self.cfg, self.hub = cfg, hub
@@ -138,6 +164,9 @@ class Runner:
         self.pc = {"state": "off", "note": "not heard from yet", "gpu": 0, "ram": 0, "at": 0}
         self.loading = None
         self.reload_wanted = False   # a new solo model was picked; swap it in when nobody's using the model
+        self.engine = None           # what the running solo model uses: "cpu" or "igpu"
+        self.igpu_failed = None      # why the iGPU engine didn't start; cleared when you pick it again
+        self.bench = load_json(BENCH_FILE) or {"state": "none", "results": {}}
 
     # ---- PC status
     def pc_status(self):
@@ -163,9 +192,20 @@ class Runner:
         return True, "PC idle"
 
     # ---- llama-server
-    def command(self, mode):
+    def vulkan_server(self):
+        return self.cfg["llama"].get("server_vulkan", "~/wispr/llama-vulkan/llama-server.exe")
+
+    def igpu_ready(self):
+        return os.path.exists(expand(self.vulkan_server()))
+
+    def want_engine(self):
+        e = self.cfg["solo"].get("engine", "cpu")
+        return "igpu" if e == "igpu" and self.igpu_ready() and not self.igpu_failed else "cpu"
+
+    def command(self, mode, engine="cpu"):
         L, m = self.cfg["llama"], self.cfg[mode]
-        server = [sys.executable, expand(L["server"])] if L["server"].endswith(".py") else [expand(L["server"])]  # .py: test stand-in
+        exe = self.vulkan_server() if mode == "solo" and engine == "igpu" else L["server"]
+        server = [sys.executable, expand(exe)] if exe.endswith(".py") else [expand(exe)]  # .py: test stand-in
         cmd = [*server, "-m", expand(m["model"]), "--host", "127.0.0.1", "--port", str(L.get("port", 8080)),
                "-c", str(m.get("ctx", L.get("ctx", 16384))), "-t", str(L.get("threads", 10)), "--jinja",
                "--reasoning-format", "deepseek"]
@@ -175,6 +215,9 @@ class Runner:
             cmd += ["-ngl", str(m.get("gpu_layers", 22))]
             if m.get("tensor_split"):
                 cmd += ["--tensor-split", str(m["tensor_split"])]
+        elif engine == "igpu":
+            # MoE split: attention and the shared weights on the iGPU, the experts (most of the model) on the CPU
+            cmd += ["-ngl", "99", "--n-cpu-moe", str(m.get("cpu_moe", 99))]
         cmd += shlex.split(L.get("extra_args", "")) + shlex.split(m.get("extra_args", ""))
         return cmd
 
@@ -195,22 +238,23 @@ class Runner:
                 self.proc.wait()
         self.proc, self.mode = None, None
 
-    def start(self, mode):
+    def start(self, mode, engine=None):
         self.stop()
+        engine = engine or (self.want_engine() if mode == "solo" else "cpu")
         log_path = expand(self.cfg["llama"].get("log", "~/wispr/logs/llama.log"))
         os.makedirs(os.path.dirname(log_path), exist_ok=True)
         log = open(log_path, "ab")
-        log.write(f"\n==== {time.ctime()} starting {mode}\n".encode())
-        cmd = self.command(mode)
+        log.write(f"\n==== {time.ctime()} starting {mode} ({engine})\n".encode())
+        cmd = self.command(mode, engine)
         log.write((" ".join(shlex.quote(c) for c in cmd) + "\n").encode())
         log.flush()
         self.loading = mode
         self.announce(mode)
         env = dict(os.environ)
-        libdir = os.path.dirname(expand(self.cfg["llama"]["server"]))  # llama.cpp release builds keep their .so files next to the binary
+        libdir = os.path.dirname(expand(cmd[1] if cmd[0] == sys.executable else cmd[0]))  # llama.cpp release builds keep their .so files next to the binary
         env["LD_LIBRARY_PATH"] = libdir + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
         self.proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env)
-        self.mode = mode
+        self.mode, self.engine = mode, (engine if mode == "solo" else "cpu")
         deadline = time.time() + self.cfg[mode].get("load_timeout_s", 1800 if mode == "big" else 600)
         while time.time() < deadline:
             if self.proc.poll() is not None:
@@ -226,6 +270,8 @@ class Runner:
 
     def announce(self, mode):
         name = self.cfg[mode].get("name", mode)
+        if mode == "solo" and self.engine == "igpu":
+            name += " · iGPU+CPU"
         if self.loading:
             name += " (loading)"
         self.hub.publish({"t": "mode", "mode": mode, "model": name, "tps": self.tps})
@@ -243,17 +289,90 @@ class Runner:
                 self.reload_wanted, running = False, False
             if not (running and self.mode == want):
                 print(time.strftime("%H:%M:%S"), f"loading {want} mode ({why})", flush=True)
-                if not self.start(want):
-                    if want == "big":
-                        self.big_blocked_until = time.time() + 15 * 60
-                        want = "solo"
-                        if not self.start("solo"):
-                            raise RuntimeError("solo model failed to start; see llama.log")
-                    else:
-                        raise RuntimeError("solo model failed to start; see llama.log")
+                if want == "big" and not self.start("big"):
+                    self.big_blocked_until = time.time() + 15 * 60
+                    want = "solo"
+                if want == "solo" and not self.start_solo_safely():
+                    raise RuntimeError("solo model failed to start; see llama.log")
             self.leases += 1
             return {"base_url": f"http://127.0.0.1:{self.cfg['llama'].get('port', 8080)}", "mode": self.mode,
                     "model": self.cfg[self.mode].get("name", self.mode), "pc": self.pc_status().get("state", "off")}
+
+    def start_solo_safely(self):
+        """Solo, and if the iGPU engine won't start, the plain CPU engine (call with the lock held)."""
+        if self.start("solo"):
+            return True
+        if self.want_engine() == "igpu":
+            self.igpu_failed = "it didn't start (see the llama log)"
+            self.hub.publish({"t": "action", "text": "the iGPU engine didn't start; back on the CPU",
+                              "at": int(time.time() * 1000)})
+            return self.start("solo", "cpu")
+        return False
+
+    def set_engine(self, engine):
+        with self.lock:
+            self.cfg["solo"]["engine"] = engine
+            self.igpu_failed = None
+            self.reload_wanted = True
+        print(time.strftime("%H:%M:%S"), f"solo engine -> {engine}", flush=True)
+
+    # ---- benchmark: the same prompt through each engine, timed by llama-server itself
+    def benchmark(self):
+        if self.bench.get("state") in ("waiting", "running"):
+            raise ValueError("a benchmark is already running")
+        self.bench = {"state": "waiting", "results": {}, "note": "waiting for Wispr to finish what it's doing"}
+        self.hub.publish({"t": "bench", **self.bench})
+        threading.Thread(target=self._bench, daemon=True).start()
+
+    def _bench_pub(self, **k):
+        self.bench.update(k)
+        self.hub.publish({"t": "bench", **self.bench})
+
+    def _bench(self):
+        engines = ["cpu"] + (["igpu"] if self.igpu_ready() else [])
+        end = time.time() + 20 * 60
+        while self.leases and time.time() < end:
+            time.sleep(2)
+        try:
+            with self.lock:  # nobody gets the model until this is done
+                if self.leases:
+                    return self._bench_pub(state="error", note="Wispr stayed busy for 20 minutes; try again later")
+                for e in engines:
+                    label = ENGINE_LABEL[e]
+                    self._bench_pub(state="running", note=f"loading the model on {label}")
+                    t0 = time.time()
+                    if not self.start("solo", e):
+                        self.bench["results"][e] = {"error": "didn't start; see the llama log"}
+                        continue
+                    load = round(time.time() - t0)
+                    self._bench_pub(note=f"measuring {label}")
+                    try:
+                        self._complete("Say hi.", 8)  # warm-up
+                        t = self._complete(BENCH_PROMPT, 128).get("timings", {})
+                        self.bench["results"][e] = {"read": round(t.get("prompt_per_second", 0), 1),
+                                                    "write": round(t.get("predicted_per_second", 0), 1),
+                                                    "load": load}
+                    except (OSError, ValueError) as ex:
+                        self.bench["results"][e] = {"error": str(ex)[:120]}
+                self._bench_pub(note="loading the model back on the engine you picked")
+                self.start_solo_safely()
+            r = self.bench["results"]
+            ok = {e: v for e, v in r.items() if "write" in v}
+            best = max(ok, key=lambda e: ok[e]["write"] + ok[e]["read"] / 50) if ok else None
+            note = (f"fastest here: {ENGINE_LABEL[best]}" if best else "neither engine ran") + \
+                   ("" if self.igpu_ready() else ". The iGPU build isn't downloaded yet: press Update Wispr.")
+            self._bench_pub(state="done", note=note, best=best, at=int(time.time()))
+        except Exception as ex:  # noqa: BLE001
+            self._bench_pub(state="error", note=f"benchmark failed: {str(ex)[:160]}")
+        save_json(BENCH_FILE, self.bench)
+
+    def _complete(self, prompt, n):
+        body = json.dumps({"prompt": prompt, "n_predict": n, "cache_prompt": False, "ignore_eos": True,
+                           "temperature": 0}).encode()
+        req = urllib.request.Request(f"http://127.0.0.1:{self.cfg['llama'].get('port', 8080)}/completion", data=body,
+                                     headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(req, timeout=600) as r:
+            return json.loads(r.read())
 
     def release(self):
         with self.lock:
@@ -289,7 +408,7 @@ class Runner:
         with self.lock:
             if self.mode == "solo" and self.proc:
                 print(time.strftime("%H:%M:%S"), "loading the new solo model", flush=True)
-                self.start("solo")
+                self.start_solo_safely()
 
 
 # ---------------------------------------------------------------- machine stats
@@ -491,6 +610,10 @@ def make_handler(cfg, hub, runner, inbox, reader, config_path, dl):
                     return self._json(200, {"local": models.local(cfg.get("solo", {}).get("model")),
                                             "current": cfg.get("solo", {}).get("name"), "download": dl.status(),
                                             "switching": runner.reload_wanted})
+                if path == "/ui/engine":
+                    return self._json(200, {"picked": cfg["solo"].get("engine", "cpu"), "running": runner.engine,
+                                            "igpu_ready": runner.igpu_ready(), "igpu_failed": runner.igpu_failed,
+                                            "bench": runner.bench})
                 if path == "/ui/models/search":
                     return self._json(200, {"results": models.search(q.get("q", ""))})
                 if path == "/ui/models/files":
@@ -541,6 +664,10 @@ def make_handler(cfg, hub, runner, inbox, reader, config_path, dl):
                 except (ValueError, OSError, tomllib.TOMLDecodeError) as e:
                     return self._json(400, {"error": str(e)[:300]})
                 inbox.put({"kind": "reload", "changed": changed})
+                if "solo.engine" in changed:
+                    runner.set_engine(changed["solo.engine"])
+                    hub.publish({"t": "action", "text": f"switching to {ENGINE_LABEL[changed['solo.engine']]} when it's free",
+                                 "at": int(time.time() * 1000)})
                 if "big.enabled" in changed:
                     cfg.setdefault("big", {})["enabled"] = changed["big.enabled"]
                 self._json(200, {"ok": True, "changed": changed})
@@ -569,7 +696,10 @@ def make_handler(cfg, hub, runner, inbox, reader, config_path, dl):
             elif path == "/ui/action" and self._page(post=True):
                 act = body.get("do")
                 try:
-                    if act == "check":
+                    if act == "bench":
+                        runner.benchmark()
+                        msg = "Benchmark started. Wispr pauses for a few minutes while it runs."
+                    elif act == "check":
                         inbox.put({"kind": "check"})
                         msg = "Wispr will look at Moltbook now."
                     else:

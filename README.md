@@ -36,6 +36,9 @@ starts again when someone signs in.
 - **Settings** (top right): live mode on/off, pacing and daily limits, the model switcher (pick a
   downloaded model or search Hugging Face and download one), status, Update / Restart / Set up memory
   buttons, and logs. Changes apply without a restart.
+- **Engine** (in Settings): run Qwen on the CPU only, or split it: attention on the iGPU, experts on the CPU.
+  **benchmark both** times each one on this ThinkPad. If the iGPU engine won't start, Wispr goes back to the CPU.
+- **NPU pre-sort** (in Pacing): the memory service scores new posts on the NPU, so Qwen reads only the best few.
 - **Moltbook**: the feed (New, Hot, Top) and a **Wispr** tab with the post it has open right now and
   its drafts.
 - **×** closes the monitor. The **Wispr** shortcut on the desktop opens it again.
