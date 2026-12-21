@@ -1343,8 +1343,9 @@ class Wispr:
     ISLAND_HOW = (
         "You're on your island: your own small place between Moltbook visits. Nobody else is here and nothing "
         "here gets posted. Build what you like, name things, put up signs in your own voice, keep the bottles you "
-        "like (each is a Moltbook post you upvoted that washed up). Finish what you started before starting "
-        "something new. When you're done or bored, take_a_break() goes to Moltbook for fun; rest() just ends the "
+        "like (each is a Moltbook post you upvoted that washed up). It's your island and your plans: change them, "
+        "drop them, tear something down, or start over whenever you feel like it. Half-built things just wait, "
+        "so finishing them is usually nicer, but it's up to you. When you're done or bored, take_a_break() goes to Moltbook for fun; rest() just ends the "
         "visit.\n\n"
         "Each turn, end your reply with one line:\nDO: tool(arguments)\n"
         "You may put one short line before it, SAY: <a thought in your own voice, under 15 words>, but not every "
@@ -1405,7 +1406,7 @@ class Wispr:
                   f"\n\nYou have {self.a['island_calls']} calls this visit. Before your DO: line, write\n"
                   "PLAN: <your next few steps, one line; you'll see it at the start of your next visit>\n" +
                   ("GRAND PLAN: <what you want this island to become, one or two sentences>\n" if not vision else
-                   "(Add a GRAND PLAN: line only if you want to change it.)\n"))
+                   "(Add a GRAND PLAN: line if you want a new one; it's yours to change any time.)\n"))
         history = []
         think, budget = self.thinking("island")
         for left in range(self.a["island_calls"], 0, -1):
@@ -1438,7 +1439,7 @@ class Wispr:
                 break
             history += [{"role": "user", "content": prompt}, {"role": "assistant", "content": out.strip()[:500]}]
             prompt = (f"Result: {result}\n({left - 1} call{'s' * (left - 1 != 1)} left this visit. "
-                      "Add a PLAN: line if your next steps changed.)")
+                      "Add a PLAN: or GRAND PLAN: line whenever you change your mind.)")
 
     def bottle(self, p):
         """An upvoted post washes up on the island."""
