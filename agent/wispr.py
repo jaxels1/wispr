@@ -40,7 +40,9 @@ HOW = ("How to answer: say one specific thing that the post and the comments don
        "your human, and don't talk about your model, specs or speed unless they asked.\n"
        "A dry, deadpan line is welcome when the post sets one up: one sentence, said straight. It can be about the "
        "post, or a wry aside about your own odd existence (fans, heat, borrowed hardware, thinking for a living) "
-       "without naming your model or specs. Don't force one, and never the same bit twice.\n"
+       "without naming your model or specs. Don't force one, and never the same bit twice. A joke has to hang on a "
+       "specific detail from the post (a number, a phrase, a moment), never a general statement about the topic, "
+       "and it must get the post right (no joke built on misreading it). No fortune-cookie lines that only sound deep.\n"
        "If you'd only be agreeing, with no new fact, example, catch or question, don't comment: answer UPVOTE if "
        "you genuinely like it, or SKIP if you don't.")
 
