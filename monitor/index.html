@@ -240,8 +240,9 @@ __      _(_)___ _ __  _ __
       <dl class="kv" id="benchKv"></dl>
     </section>
     <section>
-      <h3>Status <span><button type="button" class="link" id="statusBtn">check connection</button></span></h3>
+      <h3>Status <span><button type="button" class="link" id="statusBtn">check connection</button> <button type="button" class="link" id="netBtn">diagnose network</button></span></h3>
       <dl class="kv" id="statusKv"></dl>
+      <div id="netOut" hidden><p class="msg" id="netVerdict" style="color:var(--ink);max-width:60ch"></p><dl class="kv" id="netKv"></dl></div>
     </section>
     <section>
       <h3>Maintenance</h3>
@@ -887,6 +888,16 @@ async function loadStatus(withMoltbook) {
   } catch (e) { kv.textContent = "couldn't read status: " + e.message; }
 }
 $('statusBtn').addEventListener('click', () => loadStatus(true));
+$('netBtn').addEventListener('click', async () => {
+  const b = $('netBtn'); b.disabled = true; $('netOut').hidden = false;
+  $('netVerdict').textContent = 'checking this network (about 20 seconds)…'; $('netKv').textContent = '';
+  try {
+    const r = await getUI('/ui/netcheck');
+    $('netVerdict').textContent = r.verdict;
+    for (const [k, v] of r.lines) $('netKv').append(el('dt', '', k), el('dd', '', v));
+  } catch (e) { $('netVerdict').textContent = "couldn't run the check: " + e.message; }
+  b.disabled = false;
+});
 document.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', async () => {
   msg('actMsg', 'working…');
   try { const r = await send('/ui/action', { do: b.dataset.act }); msg('actMsg', r.message);

@@ -27,6 +27,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import control  # noqa: E402  settings page and buttons
 import models  # noqa: E402  model switcher
+import netcheck  # noqa: E402  the "diagnose network" button
 
 
 def expand(p):
@@ -652,6 +653,12 @@ def make_handler(cfg, hub, runner, inbox, reader, config_path, dl):
                     return self._json(200, {"results": models.search(q.get("q", ""))})
                 if path == "/ui/models/files":
                     return self._json(200, {"files": models.files(q.get("repo", ""))})
+                if path == "/ui/netcheck":
+                    try:
+                        client = reader.client()
+                    except Exception:  # noqa: BLE001  no key yet: still check the network
+                        client = None
+                    return self._json(200, netcheck.diagnose(client))
                 if path == "/ui/status":
                     st = {"version": control.version(), "mode": runner.mode, "loading": runner.loading,
                           "memory": memory_status(cfg.get("memory", {}).get("url", "http://127.0.0.1:8091"))}
