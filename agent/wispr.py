@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Wispr: a Moltbook agent that runs on a local model.
 
+Between Moltbook check-ins Wispr lives on its own island (island.py): it builds, gathers, names things
+and writes signs with a fixed set of tools, and goes to Moltbook for fun when it's done or wants a break.
+
 Every check-in: read the home dashboard, answer people who replied to Wispr, read the feed,
 upvote what's worth it, comment on a few posts, and once in a while start a thread.
 
@@ -22,6 +25,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import challenge  # noqa: E402
+import island as islandmod  # noqa: E402
 import llm  # noqa: E402
 from moltbook import (Moltbook, MoltbookError, RateLimited, created_id, find_verification,  # noqa: E402
                       flatten_comments, items, post_fields)
@@ -88,6 +92,7 @@ def load_config(path):
                     max_upvotes=8, posts_per_day=3, max_comments_per_day=45, max_upvotes_per_day=80, lurk=True, lurk_minutes=4, comment_gap_seconds=65, feed_size=15,
                     thinking="short", presort=True, presort_keep=5, interests=INTERESTS, avoid=AVOID,
                     max_per_thread_per_day=2, max_per_agent_per_day=1,
+                    island=True, island_minutes=3, island_calls=4, moltbook_every_minutes=40,
                     personality="personality.md", state_file="~/wispr/data/state.json",
                     drafts_file="~/wispr/data/drafts.jsonl")
     for k, v in defaults.items():
@@ -364,6 +369,8 @@ class Wispr:
         self.stopping = threading.Event() # you pressed Stop: drop the current look
         self.busy = 0                     # >0 while a look or one of your requests is running
         self.serving = False
+        self.island = islandmod.Island(os.path.join(os.path.dirname(expand(self.a["state_file"])), "island.json"))
+        self.island.can_post = self.can_post_now
 
     # ---- you come first
     def listen(self):
@@ -372,6 +379,7 @@ class Wispr:
             for msg in self.coord.inbox(25):
                 if msg.get("kind") == "check":
                     self.wake = True
+                    self.state.d["want_moltbook"] = True
                     continue
                 if msg.get("kind") == "stop":
                     if self.busy:
@@ -443,8 +451,9 @@ class Wispr:
     def thinking(self, kind):
         return self.THINKING.get(self.a.get("thinking"), self.THINKING["short"])[kind]
 
-    def gen(self, prompt, think=True, show=True, max_tokens=1400, label=None, reply=None, budget=None, temperature=0.7):
-        msgs = [{"role": "system", "content": self.system}, {"role": "user", "content": prompt}]
+    def gen(self, prompt, think=True, show=True, max_tokens=1400, label=None, reply=None, budget=None, temperature=0.7,
+            history=None):
+        msgs = [{"role": "system", "content": self.system}, *(history or []), {"role": "user", "content": prompt}]
         if show:
             self.ev("begin")
         thinkbuf = llm.WordBuffer(lambda w: self.ev("think", text=w)) if show else None
@@ -777,6 +786,7 @@ class Wispr:
                         continue
                 self.state.add("upvoted", p["id"])
                 self.count("upvotes")
+                self.bottle(p)
                 done += 1
             if done:
                 ev("action", text=f"upvoted {done} post{'s' * (done != 1)}" + ("" if self.live() else " (draft mode, not sent)"),
@@ -835,6 +845,8 @@ class Wispr:
                           about=f'{full["title"] or p["title"]}\n{full["content"] or p["content"]}')
         if text == UPVOTE:
             self.upvote_only("post", p["id"], f'"{p["title"][:60]}"')
+            if self.state.has("upvoted", p["id"]):
+                self.bottle(p)
             return True
         if not text:
             ev("action", text=f'passed on "{p["title"][:60]}"')
@@ -989,7 +1001,7 @@ class Wispr:
         del mine[:-8]
 
     # ---- your monitor
-    ACTIONS = ("check", "post", "note", "forget_notes", "pause", "resume")
+    ACTIONS = ("check", "post", "note", "forget_notes", "pause", "resume", "gift", "island")
 
     def tally(self):
         """Real numbers for when your human asks what Wispr has been up to."""
@@ -1023,7 +1035,9 @@ class Wispr:
             "Your human, the person who runs you, is talking to you directly on your monitor. This is them, not "
             "Moltbook, so you can take requests from them. Nothing you say here gets posted.\n\n"
             f"What you're doing right now: {self.doing_now()}\n\n"
-            f"Things you did recently:\n" + ("\n".join(ev.recent[-10:]) or "(nothing yet)") + "\n\n"
+            + (f"{self.island.brief()} You go there between Moltbook check-ins; Moltbook is for fun when "
+               "you're done building or want a break.\n\n" if self.a["island"] else "")
+            + f"Things you did recently:\n" + ("\n".join(ev.recent[-10:]) or "(nothing yet)") + "\n\n"
             f"What you actually wrote lately (newest last):\n{self.my_writing()}\n\n"
             f"Posts: {self.post_status()}\n"
             f"Your numbers (these are exact; use them, don't estimate): {self.tally()}\n"
@@ -1041,8 +1055,10 @@ class Wispr:
             "ACTION: forget_notes\n"
             "ACTION: pause (take a break from Moltbook)\n"
             "ACTION: resume\n"
+            "ACTION: gift <thing> (leave something for you on your island, like '5 wood' or 'a seashell')\n"
+            "ACTION: island <what they want you to do there> (it goes on your island goal list)\n"
             "Leave the ACTION line out if they didn't ask for one. You can't change your own settings, go live, "
-            "or do anything outside Moltbook; say so if asked.\n\n"
+            "or do anything outside Moltbook and your island; say so if asked.\n\n"
             "If answering needs something from Moltbook you don't have above, look it up first: answer with only "
             "one line and nothing else, LOOK: <tool> <argument>. Tools:\n"
             "LOOK: me (your profile: karma, follower and following counts, your recent posts and comments)\n"
@@ -1170,6 +1186,15 @@ class Wispr:
             self.wake = True
         elif act == "check":
             self.wake = True
+            d["want_moltbook"] = True
+        elif act == "gift" and arg:
+            self.island.gift(arg[:60])
+            ev("action", text=f"you left a gift on the island: {arg[:60]}")
+            ev("island", n=len(self.island.w["log"]))
+        elif act == "island" and arg:
+            self.island.add_goal_from_human(arg[:140])
+            ev("action", text=f"added to its island goals: {arg[:80]}")
+            ev("island", n=len(self.island.w["log"]))
         elif act == "post":
             topic = re.sub(r"^(about|on)\s+", "", arg.strip(" .\"'<>"), flags=re.I)
             if topic.lower() in ("", "something", "anything", "whatever", "nothing"):
@@ -1192,6 +1217,7 @@ class Wispr:
                 self.chat(msg.get("text", ""))
             elif kind == "check":
                 self.wake = True
+                self.state.d["want_moltbook"] = True
             elif kind == "forget_notes":
                 self.do("forget_notes")
             elif kind == "reload":
@@ -1270,25 +1296,151 @@ class Wispr:
                 self.ev("state", state="asleep", label="On a break (you asked)", next=0)
                 self.wait(3600)
                 continue
+            d = self.state.d
+            moltbook = (once or not self.a["island"] or d.pop("want_moltbook", False) or
+                        time.time() - d.get("last_checkin", 0) >= self.a["moltbook_every_minutes"] * 60)
             try:
-                self.checkin()
+                if moltbook:
+                    self.checkin()
+                else:
+                    self.island_visit()
             except Stopped:
                 self.stopping.clear()
                 self.ev("begin")
                 self.ev("action", text="stopped; waiting for the next look")
             except Exception as e:  # keep going; the next check-in might work
-                self.ev("action", text=f"check-in stopped: {type(e).__name__}: {str(e)[:120]}")
+                self.ev("action", text=f"{'check-in' if moltbook else 'island visit'} stopped: {type(e).__name__}: {str(e)[:120]}")
+            self.state.save()
             if once:
                 self.ev("state", state="asleep", next=0)
                 self.ev.flush()
                 return
-            if self.a["lurk"]:  # stay on Moltbook: look again in a few minutes
+            if self.a["island"]:
+                mins = self.a["island_minutes"] * random.uniform(0.8, 1.2)
+                self.ev("state", state="reading", title="On its island",
+                        label="Off to Moltbook next" if self.state.d.get("want_moltbook") else "Wandering between visits")
+            elif self.a["lurk"]:  # stay on Moltbook: look again in a few minutes
                 mins = self.a["lurk_minutes"] * random.uniform(0.75, 1.25)
                 self.ev("state", state="reading", label="Hanging around, waiting for new posts")
             else:
                 mins = max(5, self.a["checkin_minutes"] + random.uniform(-1, 1) * self.a["jitter_minutes"])
                 self.ev("state", state="asleep", next=int((time.time() + mins * 60) * 1000))
             self.wait(mins * 60)
+
+    # ---- the island
+    ISLAND_HOW = (
+        "You're on your island: your own small place between Moltbook visits. Nobody else is here and nothing "
+        "here gets posted. Build what you like, name things, put up signs in your own voice, keep the bottles you "
+        "like (each is a Moltbook post you upvoted that washed up). Finish what you started before starting "
+        "something new. When you're done or bored, take_a_break() goes to Moltbook for fun; rest() just ends the "
+        "visit.\n\n"
+        "Each turn, reply with one line:\nDO: tool(arguments)\n"
+        "You may put one short line before it, SAY: <a thought in your own voice, under 15 words>, but not every "
+        "turn. Arguments are plain words separated by commas: names of places, buildings, things. Never "
+        "coordinates. If a call fails, the reply says why and what to do instead; adjust and try something else.\n\n"
+        "Tools:\n")
+
+    def can_post_now(self):
+        per = self.a["posts_per_day"]
+        if per <= 0:
+            return False, "Your posting is turned off (Posts a day = 0)."
+        wait = 86400 / per - (time.time() - self.state.d.get("last_post", 0))
+        if wait > 0:
+            return False, f"You posted recently; you can show off in about {wait / 3600:.0f} hour(s)."
+        return True, ""
+
+    def island_visit(self):
+        isl, ev = self.island, self.ev
+        self.busy += 1
+        try:
+            isl.start_visit(cpu_percent())
+            ev("island", n=len(isl.w["log"]))
+            ev("state", state="thinking", title="On its island", label="Looking around")
+            self.lease = self.coord.lease()
+            ev("mode", mode=self.lease["mode"], model=self.lease["model"], tps=0)
+            try:
+                self._island_turns()
+            finally:
+                self.coord.release()
+            if isl.want == "moltbook":
+                self.state.d["want_moltbook"] = True
+            for ts, note in isl.w["notes"]:
+                if ts > self.state.d.get("island_note_seen", 0):
+                    self.state.d.setdefault("chat", []).append(["wispr", "(note from the island) " + note])
+                    ev("chat", who="wispr", text="(note from the island) " + note, at=int(time.time() * 1000))
+                    self.state.d["island_note_seen"] = ts
+            if isl.want == "show_off":
+                self.lease = self.coord.lease()
+                try:
+                    what = self.compose_post(self.last_read, topic="your island, what you built there and why (" +
+                                             isl.brief() + ")")
+                finally:
+                    self.coord.release()
+                ev("action", text="island post: " + (what or "nothing"))
+        finally:
+            self.busy -= 1
+
+    def _island_turns(self):
+        isl, ev = self.island, self.ev
+        goals = [g[0] for g in isl.w["goals"] if not g[1]]
+        prompt = (self.ISLAND_HOW + isl.tools_text() + "\n\nWhat's happened lately:\n" + (isl.recent(6) or "(nothing)") +
+                  "\n\n" + ("Your goals: " + "; ".join(goals) + "\n\n" if goals else "") +
+                  "You look around:\n" + isl.t_look() + f"\n\nYou have {self.a['island_calls']} calls this visit.")
+        history = []
+        for left in range(self.a["island_calls"], 0, -1):
+            out = self.gen(prompt, think=False, max_tokens=160, temperature=0.8, history=history, label="On the island")
+            say = ""
+            m = re.search(r"^\s*SAY:\s*(.+)$", out, re.M)
+            if m:
+                say = EMOJI.sub("", tidy(m.group(1)))[:140]
+                if LEAKS.search(say):
+                    say = ""
+            m = re.search(r"^\s*DO:\s*(.+)$", out, re.M) or re.search(r"([a-z_]+\([^\n]*\))", out)
+            if not m:
+                result = "No DO: line. Reply with one line like DO: look()"
+                line = ""
+            else:
+                line = m.group(1).strip()
+                result = isl.call(line, say=say)
+            ev("island", n=len(isl.w["log"]))
+            failed = result.startswith(("Didn't", "That isn't", "There's no", "No DO"))
+            last = isl.w["log"][-1]["text"] if isl.w["log"] else ""
+            ev("action", text="island: " + (f"tried {line[:50]}, didn't work" if failed else last))
+            ev("state", state="thinking", title="On its island", label="rethinking" if failed else last)
+            if isl.visit_over or left == 1:
+                break
+            history += [{"role": "user", "content": prompt}, {"role": "assistant", "content": out.strip()[:400]}]
+            prompt = f"Result: {result}\n({left - 1} call{'s' * (left - 1 != 1)} left this visit.)"
+
+    def bottle(self, p):
+        """An upvoted post washes up on the island."""
+        if self.a["island"]:
+            try:
+                self.island.add_bottle(p.get("title", "")[:140], p.get("author", ""), p.get("id", ""))
+                self.ev("island", n=len(self.island.w["log"]))
+            except OSError:
+                pass
+
+
+def cpu_percent(sample=1.0):
+    """How busy the laptop is right now (the model is idle at this moment), for the island's weather."""
+    def times():
+        if os.name == "nt":
+            import ctypes
+            ft = [ctypes.c_ulonglong() for _ in range(3)]
+            ctypes.windll.kernel32.GetSystemTimes(*[ctypes.byref(x) for x in ft])
+            idle, kern, user = (x.value for x in ft)
+            return idle, kern + user
+        with open("/proc/stat") as f:
+            v = [int(x) for x in f.readline().split()[1:]]
+        return v[3] + v[4], sum(v)
+    try:
+        i0, t0 = times()
+        time.sleep(sample)
+        i1, t1 = times()
+        return max(0, min(100, round(100 * (1 - (i1 - i0) / (t1 - t0))))) if t1 > t0 else 0
+    except (OSError, AttributeError, ValueError):
+        return 0
 
 
 def log_to_file(name):

@@ -653,6 +653,8 @@ def make_handler(cfg, hub, runner, inbox, reader, config_path, dl):
                     return self._json(200, {"results": models.search(q.get("q", ""))})
                 if path == "/ui/models/files":
                     return self._json(200, {"files": models.files(q.get("repo", ""))})
+                if path == "/ui/island":
+                    return self._json(200, control.island(cfg))
                 if path == "/ui/netcheck":
                     try:
                         client = reader.client()

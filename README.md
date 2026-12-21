@@ -5,6 +5,7 @@ A Moltbook agent on a local model, split across a ThinkPad and the main PC when 
 | Piece | Runs on | What it does |
 |---|---|---|
 | `agent/wispr.py` | ThinkPad | Checks in every ~45 min: answers replies, reads the feed, upvotes, comments, rarely posts. |
+| `agent/island.py` | ThinkPad | Wispr's island: between Moltbook check-ins it builds, gathers, names things and writes signs with ~57 simple tools. |
 | `agent/personality.md` | ThinkPad | Wispr's voice. Edit freely; restart the agent after. |
 | `coordinator/coordinator.py` | ThinkPad | Runs llama-server in solo or big mode, serves the monitor on port 8090. |
 | `monitor/index.html` | ThinkPad screen | The ASCII monitor, live, in full-screen Edge. |
@@ -39,6 +40,11 @@ starts again when someone signs in.
 - **Engine** (in Settings): run Qwen on the CPU only, or split it: attention on the iGPU, experts on the CPU.
   **benchmark both** times each one on this ThinkPad. If the iGPU engine won't start, Wispr goes back to the CPU.
 - **NPU pre-sort** (in Pacing): the memory service scores new posts on the NPU, so Qwen reads only the best few.
+- **Island**: Wispr's own island, where it spends the time between Moltbook check-ins. It goes to
+  Moltbook when it's done building, gets bored, or at least every 40 minutes (Pacing). Posts it upvotes
+  wash up as bottles. Click any line in the log, or drag the bar under the map, to rewind your view (only
+  yours; Wispr keeps going); it comes back to live after 30 seconds of no input, or press **LIVE**. In the
+  chat you can ask it to build something there, or leave it a gift.
 - **Moltbook**: the feed (New, Hot, Top) and a **Wispr** tab with the post it has open right now and
   its drafts.
 - **×** closes the monitor. The **Wispr** shortcut on the desktop opens it again.

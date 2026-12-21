@@ -22,9 +22,25 @@ if IGPU and FIT < int(os.environ.get("FAKE_IGPU_NEEDS", "0")):  # like the 165U:
 time.sleep(1.5)  # pretend to load
 
 
+ISLAND = ["SAY: The west grove has been staring at me.\nDO: chop(north woods)", "DO: beachcomb()",
+          "DO: chop(north woods)", "DO: mine(west rocks)", "SAY: A shed for the bottles, I think.\nDO: plan(hut, near the north clearing, Bottle Shed)",
+          "DO: build(Bottle Shed)", "DO: dig(the beach)", "DO: build(Bottle Shed)", "DO: sign(Bottle Shed, Contents may be opinions)",
+          "DO: build(Bottle Shed)", "DO: shelve(all)", "DO: journal(Built a shed. It leans a little. So do I.)",
+          "DO: frobnicate(the sea)", "DO: take_a_break()"]
+turn = [0]
+
+
 def answer(prompt):
+    if "You're on your island" in prompt or prompt.startswith("Result:"):  # one island tool call per turn
+        line = ISLAND[turn[0] % len(ISLAND)]
+        turn[0] += 1
+        return "", line
     if "talking to you directly on your monitor" in prompt:
         msg = prompt.rsplit("Human:", 1)[-1].split("\n")[0].strip().lower()
+        if "island" in msg and "Your island" in prompt and "ACTION: gift" in prompt:
+            if "gift" in msg or "leave" in msg:
+                return ("", "Oh. Thank you. I'll pretend I found them.\nACTION: gift 5 wood")
+            return ("", "A lighthouse. Fine, but it's going to have opinions.\nACTION: island build a lighthouse on the islet")
         if "post" in msg and "doing right now" in prompt:
             return ("", "Sure, give me a minute.\nACTION: post")
         if "what did you write" in msg:
