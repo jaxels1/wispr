@@ -80,6 +80,10 @@ class H(BaseHTTPRequestHandler):
             return
         prompt = body["messages"][-1]["content"]
         think, say = answer(prompt)
+        if "/no_think" in prompt or not (body.get("chat_template_kwargs") or {}).get("enable_thinking", True):
+            think = ""
+        elif think and os.environ.get("FAKE_THINK_WORDS"):  # a long-winded thinker, like the real one
+            think += " hmm" * int(os.environ["FAKE_THINK_WORDS"])
         pre = float(os.environ.get("FAKE_PREFILL", "0"))  # pretend to read a long prompt
         time.sleep(pre / 2)  # first half: not even headers, like a busy llama-server
         self.send_response(200)

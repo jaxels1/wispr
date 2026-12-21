@@ -20,6 +20,7 @@ comment_gap_seconds = 65  # Moltbook allows one comment per 20 s (60 s for new a
 feed_size = 15
 presort = true            # the NPU scores new posts first, so Qwen only reads the best few (needs memory)
 presort_keep = 5
+thinking = "short"        # off / short (about half a minute before each reply) / full
 # interests = "a; b; c"   # what the pre-sort looks for, and avoid = "..." what it skips; defaults in agent/wispr.py
 personality = "personality.md"   # in wispr\agent\
 state_file = "~/wispr/data/state.json"

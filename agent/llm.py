@@ -16,8 +16,15 @@ class Interrupted(Exception):
     """The caller's stop() said to give up on this answer (e.g. the human sent a message)."""
 
 
+class OverThought(Exception):
+    """Thinking ran past think_budget before any answer; .notes holds what it thought so far."""
+    def __init__(self, notes):
+        super().__init__("thought too long")
+        self.notes = notes
+
+
 def chat(base_url, messages, on_think=None, on_say=None, think=True, max_tokens=1200, temperature=0.7, timeout=900,
-         stop=None, on_progress=None):
+         stop=None, on_progress=None, think_budget=None):
     """Returns dict(reasoning, content, tokens, seconds, tps).
 
     Thinking arrives either as `reasoning_content` deltas (llama-server --reasoning-format deepseek)
@@ -31,7 +38,7 @@ def chat(base_url, messages, on_think=None, on_say=None, think=True, max_tokens=
             "return_progress": True}  # llama-server reports how far it has read a long prompt
     u = urllib.parse.urlsplit(base_url.rstrip("/"))
     conn = http.client.HTTPConnection(u.hostname, u.port or 80, timeout=timeout)
-    cut = {"stopped": False, "done": False}
+    cut = {"stopped": False, "done": False, "over": False}
 
     def watch():
         # A long prompt can take minutes before the first byte comes back, so check stop() on a timer
@@ -114,6 +121,9 @@ def chat(base_url, messages, on_think=None, on_say=None, think=True, max_tokens=
             if d.get("content"):
                 tokens += 1
                 emit_content(d["content"])
+            if think_budget and len(reasoning) > think_budget and not content:
+                cut["over"] = True  # closing the connection makes llama-server drop the request
+                break
     except OSError as e:
         if cut["stopped"]:
             raise Interrupted() from None
@@ -123,6 +133,8 @@ def chat(base_url, messages, on_think=None, on_say=None, think=True, max_tokens=
         conn.close()
     if cut["stopped"]:
         raise Interrupted()
+    if cut["over"]:
+        raise OverThought("".join(reasoning).strip())
     if inline["buf"]:
         _out(inline["buf"])
     secs = max(time.time() - t0, 0.001)

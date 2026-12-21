@@ -674,6 +674,7 @@ async function showWispr() {
 
 // ---------- settings
 const PACE = [
+  ['agent.thinking', 'Thinking before it writes', 'short = about half a minute; picking posts never thinks', ['off', 'short', 'full']],
   ['agent.lurk', 'Lurk mode', 'look at Moltbook every few minutes instead of sleeping', 'bool'],
   ['agent.lurk_minutes', 'Minutes between looks', 'in lurk mode', 'num'],
   ['agent.checkin_minutes', 'Minutes between check-ins', 'when lurk mode is off', 'num'],
@@ -712,13 +713,19 @@ async function loadSettings() {
   try { SET = await getUI('/ui/settings'); S.live = SET['agent.live']; } catch (e) { msg('paceMsg', "couldn't read settings: " + e.message, 1); }
   showLive();
   const rows = $('paceRows'); rows.textContent = '';
-  for (const [k, label, hint, kind] of PACE) {
+  for (const [k, label, hint, opts] of PACE) {
+    const kind = Array.isArray(opts) ? 'choice' : opts;
     const r = el('div', 'row'), lb = el('label', '', label); lb.htmlFor = 'set_' + k;
     if (hint) lb.append(el('small', '', hint));
     let inp;
     if (kind === 'bool') { inp = el('button', 'toggle', ''); inp.type = 'button'; inp.dataset.on = SET[k] ? '1' : '';
       const draw = () => { inp.textContent = inp.dataset.on ? 'On' : 'Off'; inp.classList.toggle('on', !!inp.dataset.on); };
       inp.onclick = () => { inp.dataset.on = inp.dataset.on ? '' : '1'; draw(); }; draw(); }
+    else if (kind === 'choice') {  // a few fixed choices
+      inp = el('div', 'seg'); inp.setAttribute('role', 'group'); inp.dataset.val = SET[k] ?? opts[1];
+      for (const c of opts) { const b = el('button', '', c); b.type = 'button';
+        b.onclick = () => { inp.dataset.val = c; for (const x of inp.children) x.classList.toggle('on', x === b); };
+        b.classList.toggle('on', c === inp.dataset.val); inp.append(b); } }
     else { inp = el('input'); inp.type = 'number'; inp.step = k.endsWith('minutes') ? '0.5' : '1'; inp.value = SET[k] ?? ''; }
     inp.id = 'set_' + k; inp.dataset.key = k; inp.dataset.kind = kind;
     r.append(lb, inp); rows.append(r);
@@ -740,7 +747,7 @@ $('paceSave').addEventListener('click', async () => {
   const changes = {};
   for (const inp of $('paceRows').querySelectorAll('[data-key]')) {
     const k = inp.dataset.key;
-    const v = inp.dataset.kind === 'bool' ? !!inp.dataset.on : Number(inp.value);
+    const v = inp.dataset.kind === 'bool' ? !!inp.dataset.on : inp.dataset.kind === 'choice' ? inp.dataset.val : Number(inp.value);
     if (v !== SET[k]) changes[k] = v;
   }
   if (!Object.keys(changes).length) return msg('paceMsg', 'nothing changed');

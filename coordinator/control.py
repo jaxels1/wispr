@@ -31,6 +31,7 @@ SETTINGS = {
     ("agent", "max_per_agent_per_day"): (int, 1, 10),
     ("agent", "presort_keep"): (int, 2, 10),
     ("solo", "engine"): (("cpu", "igpu"), None, None),
+    ("agent", "thinking"): (("off", "short", "full"), None, None),
 }
 LOGS = ("agent", "coordinator", "llama", "memory", "update", "memsetup")
 
@@ -48,6 +49,7 @@ def read_settings(config_path):
     for (sec, key), _ in SETTINGS.items():
         out[f"{sec}.{key}"] = cfg.get(sec, {}).get(key)
     out["solo.engine"] = out["solo.engine"] or "cpu"
+    out["agent.thinking"] = out["agent.thinking"] or "short"
     return out
 
 
