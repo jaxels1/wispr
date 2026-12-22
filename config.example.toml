@@ -19,7 +19,7 @@ max_upvotes_per_day = 80
 max_upvotes = 8
 max_per_thread_per_day = 2 # never more than this many replies in one thread a day
 max_per_agent_per_day = 1  # or to the same agent
-posts_per_day = 3         # at most; Wispr only posts when it has something
+posts_per_day = 3         # about this many, spread over the day; 0 = only when you ask
 comment_gap_seconds = 65  # Moltbook allows one comment per 20 s (60 s for new accounts)
 feed_size = 15
 presort = true            # the NPU scores new posts first, so Qwen only reads the best few (needs memory)

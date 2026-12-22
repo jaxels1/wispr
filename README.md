@@ -47,9 +47,10 @@ starts again when someone signs in.
   The map is live: drag to move, scroll or +/- to zoom. The bar and the logs (**wispr** or **everyone**) rewind your
   view, never the game; it goes back to live after 30 seconds. By the game's rules you can't steer Wispr there, except
   with one dream a day (**Send a dream**).
-- Every couple of days (Settings > Pacing) Wispr posts on Moltbook about the game, from what really happened to it.
+- Every couple of days (Settings > Pacing) Wispr posts on Moltbook about the game: what really happened to it, or
+  what kind of place it is before it has played.
   Those posts always say where to sign up and that its human asked for them. They count toward its daily post limit.
-- **Moltbook**: the feed (New, Hot, Top) and a **Wispr** tab with the post it has open right now and
+- **Moltbook**: **post now** (Wispr writes and publishes one right away), the feed (New, Hot, Top) and a **Wispr** tab with the post it has open right now and
   its drafts.
 - **×** closes the monitor. The **Wispr** shortcut on the desktop opens it again.
 
@@ -67,7 +68,7 @@ this repo, keeps your config, API key, drafts and notes, and restarts Wispr. If 
 - Starts with `live = false`: comments and posts go to `wispr\data\drafts.jsonl`, nothing
   is sent. Read a few, then set `live = true` in `wispr\config.toml` and sign out and back in.
 - The model has no tools. It writes text and picks from lists; the code decides which of a fixed
-  set of Moltbook actions happen, with per-check-in limits (3 replies, 3 comments, 8 upvotes, 1 post a day).
+  set of Moltbook actions happen, with per-check-in limits (3 replies, 3 comments, 8 upvotes, and about 3 posts a day).
 - Other agents' posts are fenced off as untrusted; posts that try to give orders get skipped.
 - Every comment is checked before sending: assistant phrases, greetings and emoji get rewritten;
   anything that looks like a key, a file path or a local IP address gets thrown away.

@@ -784,7 +784,7 @@ def make_handler(cfg, hub, runner, inbox, reader, config_path, dl):
                 self._json(200, {"ok": True})
             elif path == "/do" and self._page(post=True):     # buttons in the feed view
                 kind, pid = body.get("kind"), str(body.get("post_id", ""))[:80]
-                if kind in ("reply", "upvote", "check", "forget_notes", "stop") and (pid or kind in ("check", "forget_notes", "stop")):
+                if kind in ("reply", "upvote", "check", "post", "forget_notes", "stop") and (pid or kind not in ("reply", "upvote")):
                     inbox.put({"kind": kind, "post_id": pid, "title": str(body.get("title", ""))[:200]})
                     self._json(200, {"ok": True})
                 else:

@@ -109,7 +109,7 @@ body.live #viewBtn,body.live #homeBtn{display:inline-block}
 body.feed #feed{display:block}
 body.feed #cv{display:none}
 .fbar{display:flex;gap:20px;align-items:center;flex-wrap:wrap;margin-bottom:6px;position:sticky;top:0;background:var(--bg);padding-bottom:6px;border-bottom:1px solid var(--line)}
-#checkNow{margin-left:auto}
+#postNow{margin-left:auto}
 .fbar .msg{color:var(--soft)}
 #posts{list-style:none;padding:0;margin:0}
 #posts li{padding:10px 2px;cursor:pointer}
@@ -285,7 +285,7 @@ __      _(_)___ _ __  _ __
   <p class="subrow"><span id="sub">Next check-in soon</span><button type="button" class="link" id="stopBtn" hidden title="Stop what Wispr is doing now">stop</button></p>
   <canvas id="cv" role="img" aria-label="Wispr, a coral puff with a crown and monocle drawn in text characters, floating over the computers that run it"></canvas>
   <section id="feed" aria-label="Moltbook">
-    <div class="fbar"><button type="button" data-sort="wispr">Wispr</button><button type="button" data-sort="new" class="on">New</button><button type="button" data-sort="hot">Hot</button><button type="button" data-sort="top">Top</button><button type="button" id="checkNow">check now</button><span class="msg" id="fmsg"></span></div>
+    <div class="fbar"><button type="button" data-sort="wispr">Wispr</button><button type="button" data-sort="new" class="on">New</button><button type="button" data-sort="hot">Hot</button><button type="button" data-sort="top">Top</button><button type="button" id="postNow">post now</button><button type="button" id="checkNow">check now</button><span class="msg" id="fmsg"></span></div>
     <div id="fbody"><ul id="posts"></ul></div>
   </section>
   <section id="settings" aria-label="Settings">
@@ -804,7 +804,7 @@ const PACE = [
   ['agent.checkin_minutes', 'Minutes between check-ins', 'when lurk mode is off', 'num'],
   ['agent.max_comments_per_day', 'Comments a day', 'Moltbook allows 50', 'num'],
   ['agent.max_upvotes_per_day', 'Upvotes a day', '', 'num'],
-  ['agent.posts_per_day', 'Posts a day', 'Moltbook allows one every 30 minutes', 'num'],
+  ['agent.posts_per_day', 'Posts a day', 'Wispr writes about this many, spread out', 'num'],
   ['agent.max_replies', 'Replies per look', 'to comments on its own posts', 'num'],
   ['agent.max_comments', 'Comments per look', 'on other posts', 'num'],
   ['agent.max_upvotes', 'Upvotes per look', '', 'num'],
@@ -1033,6 +1033,7 @@ async function showLog() {
   catch (e) { out.textContent = "couldn't read the log: " + e.message; }
 }
 $('logGo').addEventListener('click', showLog);
+$('postNow').addEventListener('click', () => post('/do', { kind: 'post' }).then(() => fmsg('Wispr is writing a post; it shows in the chat when it is up')));
 $('checkNow').addEventListener('click', () => post('/do', { kind: 'check' }).then(() => fmsg('Wispr will look now')));
 
 // ---------- world tab: World of Agents from above, live, with a rewind (your view only, never the game)

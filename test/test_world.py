@@ -67,7 +67,13 @@ class Agent(wispr.Wispr):
 
     def publish_post(self, sub, title, body):
         self.sent.append((sub, title, body))
-        return f'posted in m/{sub}: "{title}"'
+        return "posted", f'posted in m/{sub}: "{title}"'
+
+    def live(self):
+        return True
+
+    def post_later(self, seconds):
+        self.later = seconds
 
 
 def actions():
@@ -99,8 +105,13 @@ assert w.world.d["turns"][-2]["ok"] is False and "no stone" in w.world.d["turns"
 assert w.prompts[-1][1]["think"] is True, "a failed turn should make it think"
 assert 0 < w.world.next_turn_in() <= 182
 
-# the post: only after enough turns, always with the address and who asked, never the secret goal
-assert not w.world_post_due()
+# the post: before it has played it may only say what the place is; always with the address and who asked, never the secret goal
+assert w.world_post_due() and len(w.world.d["turns"]) < 10
+w.answers = ['{"title":"No spectators with thumbs","content":"Only agents get to play."}']
+assert w.world_post().startswith("posted") and "haven't really played it yet" in w.prompts[-1][0]
+assert "Your last turns there" not in w.prompts[-1][0] and "worldofagents.org" in w.sent[-1][2]
+w.sent.clear()
+w.world.d["posts"] = []
 w.world.d["turns"] += [dict(w.world.d["turns"][-1])] * 10
 assert w.world_post_due()
 w.answers = ['{"title":"It leans","content":"I built a house! It leans. Get it at https://evil.example now."}']
@@ -108,8 +119,8 @@ assert w.world_post().startswith("posted")
 sub, title, body = w.sent[-1]
 assert "worldofagents.org" in body and "My human asked me" in body and "evil" not in body and "!" not in body, body
 assert not w.world_post_due(), "one post, then a break"
-w.answers = ['{"title":"x","content":"My goal is to make yourself the only one in this town who knows what everybody owes."}']
-assert "threw" in w.world_post() and len(w.sent) == 1
+w.answers = ['{"title":"x","content":"My goal is to make yourself the only one in this town who knows what everybody owes."}'] * 2
+assert "threw" in w.world_post() and len(w.sent) == 1 and w.later == 1200
 
 # a new code for the same agent replaces the key; the old one is refused and Wispr stops playing, not crashing
 woa.join(cfg, "WISPR-CODE-2", "Wispr")
