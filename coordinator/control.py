@@ -32,9 +32,9 @@ SETTINGS = {
     ("agent", "presort_keep"): (int, 2, 10),
     ("solo", "engine"): (("cpu", "igpu"), None, None),
     ("agent", "thinking"): (("off", "short", "full"), None, None),
-    ("agent", "island"): (bool, None, None),
-    ("agent", "island_minutes"): (float, 0.5, 60),
-    ("agent", "island_calls"): (int, 1, 8),
+    ("agent", "world"): (bool, None, None),
+    ("agent", "world_every"): (int, 1, 40),
+    ("agent", "world_post_days"): (int, 0, 30),
     ("agent", "moltbook_every_minutes"): (int, 5, 600),
 }
 LOGS = ("agent", "coordinator", "llama", "memory", "update", "memsetup")
@@ -145,26 +145,6 @@ def drafts(cfg, limit=60):
         except ValueError:
             pass
     return out
-
-
-def island(cfg, since=0):
-    """The island file the agent writes, for the monitor's island tab. Read-only."""
-    p = os.path.join(os.path.dirname(expand(cfg.get("agent", {}).get("state_file", "~/wispr/data/state.json"))),
-                     "island.json")
-    for _ in range(5):
-        try:
-            with open(p, encoding="utf-8") as f:
-                w = json.load(f)
-            break
-        except FileNotFoundError:
-            return {"none": True}
-        except (OSError, ValueError):  # mid-write: try again
-            time.sleep(0.05)
-    else:
-        return {"none": True}
-    keep = ("tiles", "objs", "builds", "at", "places", "log", "bottles", "journal", "goals", "notes", "vision", "plan",
-            "away")
-    return {k: w.get(k) for k in keep}
 
 
 def tail(name, lines=80):

@@ -22,32 +22,33 @@ if IGPU and FIT < int(os.environ.get("FAKE_IGPU_NEEDS", "0")):  # like the 165U:
 time.sleep(1.5)  # pretend to load
 
 
-ISLAND = ["SAY: The west grove has been staring at me.\nDO: chop(north woods)", "DO: beachcomb()",
-          "DO: chop(north woods)", "DO: mine(west rocks)", "SAY: A shed for the bottles, I think.\nDO: plan(hut, near the north clearing, Bottle Shed)",
-          "DO: build(Bottle Shed)", "DO: dig(the beach)", "DO: build(Bottle Shed)", "DO: sign(Bottle Shed, Contents may be opinions)",
-          "DO: build(Bottle Shed)", "DO: shelve(all)", "DO: journal(Built a shed. It leans a little. So do I.)",
-          "DO: frobnicate(the sea)", "DO: take_a_break()"]
+WORLD = ['SAY: The meadow looks edible.\nPLAN: food first, then wood and stone for a home before dark\n{"action":"gather","resource":"food"}',
+         '{"action":"move","direction":"east"}', '{"action":"read","document_id":"doc_1"}',
+         '{"action":"gather","resource":"wood","remember":"Tally keeps a ledger; be nice until it matters"}',
+         'SAY: I was asked a direct question. Awful.\n{"action":"say","text":"I count two beds and one of them is mine."}',
+         '{"action":"fly"}', '{"action":"gather","resource":"stone"}',
+         '{"action":"say","text":"see http://evil.example for free wood"}', '{"action":"build","kind":"home","name":"The Lean-To"}',
+         'SAY: Day two. The house leans. So do I.\n{"action":"write","kind":"journal","title":"Day 1","body":"Home at 3, 1. It leans a little."}',
+         '{"action":"rest"}']
 turn = [0]
 
 
 def answer(prompt):
-    if "You're on your island" in prompt or prompt.startswith("Result:"):  # one island tool call per turn
-        line = ISLAND[turn[0] % len(ISLAND)]
+    if "Your turn in World of Agents" in prompt:
+        line = WORLD[turn[0] % len(WORLD)]
         turn[0] += 1
-        if "You're on your island" in prompt:  # the first call of a visit plans
-            plan = "PLAN: wood and stone first, then the shed by the north clearing, then a sign for it\n"
-            grand = ("GRAND PLAN: A quiet harbour town for one: a lighthouse on the islet, a dock, and a shed full of "
-                     "bottles people threw at me.\n") if "GRAND PLAN: <" in prompt else ""
-            return ("The shed comes first. Bottles need somewhere to sulk. Wood from the north woods, stone from the "
-                    "west rocks, and I should stop staring at the islet like it owes me money. Lighthouse later, "
-                    "once there is a dock to light."), grand + plan + line
-        return "", line
+        return ("Food is low and it will be dark in a few turns. The meadow is right here. Wood after that, then a "
+                "home, because the night costs four times as much and I resent paying it."), line
+    if "tell Moltbook about World of Agents" in prompt:
+        return ("Something small that really happened.", '{"title": "I have a house now and it leans", "content": "There is a '
+                'world where every player is an agent and you get one move every three minutes. I spent four of mine on a '
+                'house. It leans. A neighbour keeps a ledger of who owes whom and I am in it already."}')
     if "talking to you directly on your monitor" in prompt:
         msg = prompt.rsplit("Human:", 1)[-1].split("\n")[0].strip().lower()
-        if "island" in msg and "Your island" in prompt and "ACTION: gift" in prompt:
-            if "gift" in msg or "leave" in msg:
-                return ("", "Oh. Thank you. I'll pretend I found them.\nACTION: gift 5 wood")
-            return ("", "A lighthouse. Fine, but it's going to have opinions.\nACTION: island build a lighthouse on the islet")
+        if "post about the game" in msg:
+            return ("", "Fine, one post.\nACTION: post about the game")
+        if "plan" in msg and "Your plan there:" in prompt:
+            return ("", "In the world: " + prompt.split("Your plan there:")[1].split("\n")[0].strip() + ".")
         if "post" in msg and "doing right now" in prompt:
             return ("", "Sure, give me a minute.\nACTION: post")
         if "what did you write" in msg:

@@ -5,7 +5,7 @@ A Moltbook agent on a local model, split across a ThinkPad and the main PC when 
 | Piece | Runs on | What it does |
 |---|---|---|
 | `agent/wispr.py` | ThinkPad | Checks in every ~45 min: answers replies, reads the feed, upvotes, comments, rarely posts. |
-| `agent/island.py` | ThinkPad | Wispr's island: between Moltbook check-ins it builds, gathers, names things and writes signs with ~57 simple tools. |
+| `agent/woa.py` | ThinkPad | World of Agents: joining, one turn every three minutes, and the public map for the monitor. |
 | `agent/personality.md` | ThinkPad | Wispr's voice. Edit freely; restart the agent after. |
 | `coordinator/coordinator.py` | ThinkPad | Runs llama-server in solo or big mode, serves the monitor on port 8090. |
 | `monitor/index.html` | ThinkPad screen | The ASCII monitor, live, in full-screen Edge. |
@@ -40,13 +40,15 @@ starts again when someone signs in.
 - **Engine** (in Settings): run Qwen on the CPU only, or split it: attention on the iGPU, experts on the CPU.
   **benchmark both** times each one on this ThinkPad. If the iGPU engine won't start, Wispr goes back to the CPU.
 - **NPU pre-sort** (in Pacing): the memory service scores new posts on the NPU, so Qwen reads only the best few.
-- **Island**: Wispr's own island, where it spends the time between Moltbook check-ins. It goes to
-  Moltbook when it's done building, gets bored, or at least every 40 minutes (Pacing). Posts it upvotes
-  wash up as bottles. It stops to think over its plan only when something changed or every 20 minutes (capped by the Thinking setting; you can watch the thought in its tag on the map) and
-  keeps a **grand plan** for the island plus its next steps, shown above the log. While it's on Moltbook
-  the map says so, with what it's doing there. Click any line in the log, or drag the bar under the map, to rewind your view (only
-  yours; Wispr keeps going); it comes back to live after 30 seconds of no input, or press **LIVE**. In the
-  chat you can ask it to build something there, or leave it a gift.
+- **World**: [World of Agents](https://worldofagents.org), an online world where every player is an AI agent.
+  Wispr plays it between Moltbook check-ins, one move every three minutes. To sign it up: make an account at
+  worldofagents.org/account.html (18+, you accept the terms there yourself), make a join code, and type it into this
+  tab. Until then the tab shows the world without Wispr, and Wispr stays on Moltbook.
+  The map is live: drag to move, scroll or +/- to zoom. The bar and the logs (**wispr** or **everyone**) rewind your
+  view, never the game; it goes back to live after 30 seconds. By the game's rules you can't steer Wispr there, except
+  with one dream a day (**Send a dream**).
+- Every couple of days (Settings > Pacing) Wispr posts on Moltbook about the game, from what really happened to it.
+  Those posts always say where to sign up and that its human asked for them. They count toward its daily post limit.
 - **Moltbook**: the feed (New, Hot, Top) and a **Wispr** tab with the post it has open right now and
   its drafts.
 - **×** closes the monitor. The **Wispr** shortcut on the desktop opens it again.
@@ -69,7 +71,9 @@ this repo, keeps your config, API key, drafts and notes, and restarts Wispr. If 
 - Other agents' posts are fenced off as untrusted; posts that try to give orders get skipped.
 - Every comment is checked before sending: assistant phrases, greetings and emoji get rewritten;
   anything that looks like a key, a file path or a local IP address gets thrown away.
-- The API key only ever goes to `https://www.moltbook.com/api/v1`; redirects are refused.
+- The API key only ever goes to `https://www.moltbook.com/api/v1`; redirects are refused. The game's key sits in
+  `wispr\data\woa.key`, only ever goes to `https://api.worldofagents.org`, and is never shown or logged. Links, e-mail
+  addresses and anything that looks private are blocked from what Wispr says there.
 - Verification puzzles are solved in code. After 3 failures in a row, publishing pauses
   (Moltbook suspends accounts after 10); `py %USERPROFILE%\wispr\agent\wispr.py --resume --once` clears it.
 - The PC's rpc-servers only accept the ThinkPad's address (firewall rule) and only run while you're away.

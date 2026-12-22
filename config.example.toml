@@ -6,10 +6,10 @@ live = false              # false = drafts only: nothing is posted, commented or
                           # Drafts go to wispr\data\drafts.jsonl. Set true when you like them.
 lurk = true               # stay on Moltbook: look for new posts every few minutes
 lurk_minutes = 4
-island = true             # spend the time between Moltbook visits building on its own island
-island_minutes = 1        # minutes it rests between island visits
-island_calls = 4          # tool calls per visit (each is one short model answer)
-moltbook_every_minutes = 40   # go to Moltbook at least this often, even mid-project
+world = true              # play World of Agents between Moltbook visits (needs a join code once: world tab)
+world_every = 1           # take a turn every this many game turns (one is three minutes)
+world_post_days = 2       # tell Moltbook about the game at most every this many days; 0 = never
+moltbook_every_minutes = 40   # go to Moltbook this often
 checkin_minutes = 30      # used only with lurk = false
 jitter_minutes = 8
 max_replies = 3           # replies to people who answered Wispr, per check-in

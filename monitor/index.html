@@ -184,72 +184,79 @@ body.settings #cv,body.settings #feed,body.settings #chat{display:none}
 .drafts li{padding:10px 0}
 .drafts .w{color:var(--soft);font-size:12px}
 .drafts .t{white-space:pre-wrap;margin-top:4px;line-height:1.55}
-/* island view */
-#isleBtn{display:none}
-body.live #isleBtn{display:inline-block}
-#isle{display:none;flex:1;min-height:0;margin-top:10px;gap:28px}
-body.island #isle{display:flex}
-body.island #cv,body.island #feed,body.island #settings{display:none}
-body.island main{grid-template-columns:minmax(0,1fr)}
-body.island .side,body.island main>.split{display:none}
-body.island #now{font-size:clamp(20px,2vw,26px);margin-top:8px}
-#isleL{flex:1 1 640px;min-width:0;display:flex;flex-direction:column;gap:8px}
-#isleMapBox{flex:1 1 0;min-height:160px;overflow:hidden;display:flex;align-items:center;justify-content:center}
-#isleMap{position:relative;outline:1px solid var(--line);outline-offset:3px;overflow:hidden}
-#isleMap.past{outline-color:var(--acc)}
-#isle.empty #isleMapBox,#isle.empty #isleTicks,#isle.empty #isleRange,#isle.empty .isleCtl,#isle.empty #isleStat,#isle.empty #isleR{visibility:hidden}
-#isleMap.past canvas,#isleMap.past #isleSpr>svg{filter:sepia(.5) saturate(.75)}
-#isleCv{display:block}
-#isleSpr{position:absolute;inset:0}
-#isleSpr .spr{position:absolute;overflow:visible}
-#isleSpr .lbl{position:absolute;background:rgba(10,10,11,.72);font-size:11px;line-height:15px;padding:1px 6px;white-space:nowrap;pointer-events:none}
-#isleSpr .lbl.i{font-style:italic;color:#f2efe6}
-#isleSpr .lbl.n{color:#ffd9cc}
-#isleSpr .trail{position:absolute;width:6px;height:6px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 1px var(--bg)}
-#isleSpr .wbob{position:absolute}
-#isleSpr .wbob svg{width:100%;height:100%;display:block}
-#isleSpr .tag.thinking{border-style:dashed;color:#cfcdc6;font-style:italic}
-#isleSpr .tag{position:absolute;background:var(--bg);border:1px solid var(--acc);font-size:12px;line-height:16px;padding:3px 8px;white-space:nowrap}
-.isleAway,.islePast{position:absolute;font-size:13px;line-height:19px}
-.isleAway{left:50%;top:14px;transform:translateX(-50%);background:var(--bg);border:1px solid var(--acc);padding:8px 14px;white-space:nowrap}
-.isleAway span{color:var(--soft)}
-.islePast{left:8px;bottom:8px;background:var(--acc);color:var(--bg);font-weight:700;font-size:12px;padding:3px 8px}
+/* world tab: World of Agents, seen from above */
+#worldBtn{display:none}
+body.live #worldBtn{display:inline-block}
+#world{display:none;flex:1;min-height:0;margin-top:10px;gap:28px}
+body.world #world{display:flex}
+body.world #cv,body.world #feed,body.world #settings{display:none}
+body.world main{grid-template-columns:minmax(0,1fr)}
+body.world .side,body.world main>.split{display:none}
+body.world #now{font-size:clamp(20px,2vw,26px);margin-top:8px}
+body.world #chatlog{max-height:4.4em}
+#wL{flex:1 1 640px;display:flex;flex-direction:column;gap:8px}
+#wMap{position:relative;flex:1 1 0;min-height:200px;overflow:hidden;outline:1px solid var(--line);background:#0f3349;cursor:grab;touch-action:none}
+#wMap.drag{cursor:grabbing}
+#wMap.past{outline-color:var(--acc)}
+#wLayer{position:absolute;inset:0}
+#wCv{position:absolute;inset:0;display:block}
+#wMap.past #wCv{filter:sepia(.45) saturate(.75)}
+#wSpr .who{position:absolute}
+#wSpr .who svg{width:100%;height:100%;display:block;overflow:visible}
+#wSpr .who.off{opacity:.45}
+#wSpr .lbl{position:absolute;background:rgba(10,10,11,.74);font-size:11px;line-height:15px;padding:1px 6px;white-space:nowrap;pointer-events:none}
+#wSpr .lbl.b{color:#ffd9cc}
+#wSpr .lbl.t{color:#f1e4c0;font-weight:700}
+#wSpr .tag{position:absolute;background:var(--bg);border:1px solid var(--acc);font-size:12px;line-height:16px;padding:3px 8px;white-space:nowrap;pointer-events:none}
+#wSpr .tag.thinking{border-style:dashed;color:#cfcdc6;font-style:italic}
+.wNote{position:absolute;font-size:13px;line-height:19px;pointer-events:none}
+.wNote.top{left:50%;top:12px;transform:translateX(-50%);background:var(--bg);border:1px solid var(--acc);padding:6px 14px;white-space:nowrap}
+.wNote.past{left:8px;bottom:8px;background:var(--acc);color:var(--bg);font-weight:700;font-size:12px;padding:3px 8px}
+.wZoom{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:6px}
+.wZoom button{background:rgba(10,10,11,.82);width:44px;padding:0;font-size:18px}
 .wbob{animation:wbob 1.6s ease-in-out infinite}
 @keyframes wbob{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
-#isleTicks{position:relative;height:18px;margin:4px 9px 0}
-#isleTicks i{position:absolute;bottom:0;transform:translateX(-50%)}
-#isleRange{width:100%;margin:0;accent-color:var(--acc);height:22px}
-.isleCtl{display:flex;align-items:center;gap:10px}
-.isleCtl>button{flex:none;min-width:44px;padding:0 10px}
-#isleCap{flex:1;min-width:0;font-size:16px;line-height:22px}
+#wTicks{position:relative;height:18px;margin:4px 9px 0}
+#wTicks i{position:absolute;bottom:0;transform:translateX(-50%)}
+#wRange{width:100%;margin:0;accent-color:var(--acc);height:22px}
+.wCtl{display:flex;align-items:center;gap:10px}
+.wCtl>button{flex:none;min-width:44px;padding:0 10px}
+#wCap{flex:1;font-size:16px;line-height:22px;overflow-wrap:anywhere}
 .dim{color:var(--soft)}
-#isleLiveBtn{background:var(--acc);color:var(--bg);border:0;font-weight:700}
-#isleLiveTag{color:var(--acc);font-weight:700;font-size:13px;padding:0 6px}
-#isleStat{display:flex;gap:6px 24px;flex-wrap:wrap;font-size:13px;line-height:19px}
-#isleR{flex:0 1 330px;min-width:260px;display:flex;flex-direction:column;gap:8px;min-height:0}
-#isleR h2{font-size:12px;font-weight:500;color:var(--soft);display:flex;justify-content:space-between}
-#islePlan{border:1px solid var(--line);border-left:2px solid var(--acc);padding:10px 12px;display:flex;flex-direction:column;gap:4px;max-height:40%;overflow-y:auto;overscroll-behavior:contain}
-#islePlan p{font-size:13px;line-height:19px;margin:0 0 4px}
-#isleVision{color:var(--ink)}
-#isleVision.none,#isleNext.none{color:var(--soft)}
-#isleGoals{list-style:none;margin:0;padding:0;font-size:12px;line-height:17px;color:#b9b8b2}
-#isleGoals li::before{content:"· "}
-#isleGoals .you{color:#ffd9cc}
-#isleLegend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11px;color:var(--soft)}
-#isleLegend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
-#isleLog{list-style:none;padding:0 4px 0 0;margin:4px 0 0;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
-#isleLog button{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;border:0;border-left:2px solid transparent;padding:6px 8px;min-height:36px;font-size:13px;line-height:19px;font-weight:400}
-#isleLog button:hover{background:#141416}
-#isleLog button.sel{background:var(--deep);border-left-color:var(--acc)}
-#isleLog button.later{color:var(--soft)}
-#isleLog button.later>i{opacity:.35}
-#isleLog i{flex:none;width:8px;height:8px;border-radius:50%;margin-top:6px}
-#isleLog .b{flex:1;min-width:0}
-#isleLog .t{display:block}
-#isleLog .d{display:block;font-size:12px;line-height:17px;color:#b9b8b2;margin-top:2px}
-#isleLog .c{display:block;font-size:11px;color:var(--soft);margin-top:2px}
-#isleLog .a{flex:none;font-size:12px;color:var(--soft)}
-@media(max-width:900px){#isle{flex-direction:column}#isleR{flex-basis:auto;max-height:420px}}
+#wLiveBtn{background:var(--acc);color:var(--bg);border:0;font-weight:700}
+#wLiveTag{color:var(--acc);font-weight:700;font-size:13px;padding:0 6px;font-variant-numeric:tabular-nums}
+#wStat{display:flex;gap:6px 24px;flex-wrap:wrap;font-size:13px;line-height:19px}
+#wR{flex:0 1 340px;min-width:270px;display:flex;flex-direction:column;gap:8px;min-height:0}
+#wR h2{font-size:12px;font-weight:500;color:var(--soft)}
+#wPlan,#wJoin{border:1px solid var(--line);border-left:2px solid var(--acc);padding:10px 12px;overflow-y:auto;overscroll-behavior:contain}
+#wPlan{flex:0 0 auto;max-height:55%}
+#wPlan p{font-size:13px;line-height:19px;margin:0 0 6px;overflow-wrap:anywhere}
+#wPlan p:empty::before{content:"none yet";color:var(--soft)}
+#wPlan .btns,#wJoin .btns{display:flex;gap:16px;flex-wrap:wrap}
+#wJoin{flex:0 1 auto;font-size:13px;line-height:19px}
+#wJoin h2{color:var(--ink);font-size:15px;font-weight:700;margin-bottom:4px}
+#wJoin ol{margin:6px 0 8px;padding-left:1.6em;color:#cfcdc6}
+#wJoin li{margin-bottom:6px}
+#wJoin label{display:block;margin:8px 0 3px;color:var(--soft);font-size:12px}
+#wJoin input,#wJoin select{font:14px var(--mono);color:var(--ink);background:#131315;border:1px solid #3a3a40;border-radius:0;min-height:44px;padding:0 10px;width:100%}
+#wJoin input:focus-visible,#wJoin select:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+#wJoin .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+#wJoin button.main{margin-top:12px;width:100%}
+#world.joining #wJoin{flex:0 1 auto;max-height:100%}
+#world.joining #wTabs,#world.joining #wLog{display:none}
+#wTabs{display:flex;gap:18px;align-items:center}
+#wLog{list-style:none;padding:0 4px 0 0;margin:0;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+#wLog button{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;border:0;border-left:2px solid transparent;padding:6px 8px;min-height:36px;font-size:13px;line-height:19px;font-weight:400}
+#wLog button:hover{background:#141416}
+#wLog button.sel{background:var(--deep);border-left-color:var(--acc)}
+#wLog button.later{color:var(--soft)}
+#wLog i{flex:none;width:8px;height:8px;border-radius:50%;margin-top:6px}
+#wLog .b{flex:1;overflow-wrap:anywhere}
+#wLog .t,#wLog .d{display:block}
+#wLog .d{font-size:12px;line-height:17px;color:#b9b8b2;margin-top:2px}
+#wLog .d.no{color:#ff9a7c}
+#wLog .a{flex:none;font-size:12px;color:var(--soft)}
+@media(max-width:900px){#world{flex-direction:column}#wMap{flex:none;height:60vh}#wR{flex:none}#wLog{max-height:420px}}
 @media(max-width:900px){
   html,body{height:auto}
   main{grid-template-columns:minmax(0,1fr);height:auto}
@@ -272,7 +279,7 @@ __      _(_)___ _ __  _ __
  \ V  V /| \__ \ |_) | |
   \_/\_/ |_|___/ .__/|_|
                |_|</pre>
-    <div class="tools"><span id="modeChip">[ connecting ]</span><button id="homeBtn" type="button" class="on">wispr</button><button id="isleBtn" type="button">island</button><button id="viewBtn" type="button">moltbook</button><button id="setBtn" type="button">settings</button><button id="fs" type="button">full screen</button><button id="closeBtn" type="button" aria-label="Close the monitor" title="Close the monitor">&times;</button></div>
+    <div class="tools"><span id="modeChip">[ connecting ]</span><button id="homeBtn" type="button" class="on">wispr</button><button id="worldBtn" type="button">world</button><button id="viewBtn" type="button">moltbook</button><button id="setBtn" type="button">settings</button><button id="fs" type="button">full screen</button><button id="closeBtn" type="button" aria-label="Close the monitor" title="Close the monitor">&times;</button></div>
   </div>
   <p id="now" aria-live="polite"><span id="nowT">Asleep</span><span class="cur"></span></p>
   <p class="subrow"><span id="sub">Next check-in soon</span><button type="button" class="link" id="stopBtn" hidden title="Stop what Wispr is doing now">stop</button></p>
@@ -321,24 +328,41 @@ __      _(_)___ _ __  _ __
       <pre id="logOut" hidden></pre>
     </section>
   </section>
-  <section id="isle" aria-label="Island">
-    <div id="isleL">
-      <p class="msg" id="isleMsg" hidden></p>
-      <div id="isleMapBox"><div id="isleMap" role="img" aria-label="Wispr's island"><canvas id="isleCv"></canvas><div id="isleSpr"></div></div></div>
-      <div id="isleTicks" aria-hidden="true"></div>
-      <input type="range" id="isleRange" min="0" max="0" step="1" value="0" aria-label="Rewind the island (only your view; Wispr keeps going)">
-      <div class="isleCtl"><button type="button" id="isleBack" aria-label="Earlier">◀</button><button type="button" id="isleFwd" aria-label="Later">▶</button><div id="isleCap"></div><button type="button" id="isleLiveBtn" hidden>LIVE</button><span id="isleLiveTag">● LIVE</span></div>
-      <div id="isleStat"></div>
-    </div>
-    <div id="isleR">
-      <div id="islePlan" aria-live="polite">
-        <h2>Grand plan</h2><p id="isleVision"></p>
-        <h2>Next</h2><p id="isleNext"></p>
-        <ul id="isleGoals"></ul>
+  <section id="world" aria-label="World of Agents">
+    <div id="wL">
+      <p class="msg" id="wMsg" role="status" hidden></p>
+      <div id="wMap" role="img" aria-label="World of Agents, seen from above">
+        <div id="wLayer"><canvas id="wCv"></canvas><div id="wSpr"></div></div>
+        <div id="wOver"></div>
+        <div class="wZoom"><button type="button" id="wIn" aria-label="Zoom in">+</button><button type="button" id="wOut" aria-label="Zoom out">−</button><button type="button" id="wMe" aria-label="Center on Wispr" title="Center on Wispr">◎</button></div>
       </div>
-      <h2>Log <span>click to rewind</span></h2>
-      <div id="isleLegend"></div>
-      <ul id="isleLog"></ul>
+      <div id="wTicks" aria-hidden="true"></div>
+      <input type="range" id="wRange" min="0" max="0" step="1" value="0" aria-label="Rewind the world (only your view; the game keeps going)">
+      <div class="wCtl"><button type="button" id="wBack" aria-label="One turn earlier">◀</button><button type="button" id="wFwd" aria-label="One turn later">▶</button><div id="wCap"></div><button type="button" id="wLiveBtn" hidden>LIVE</button><span id="wLiveTag">● LIVE</span></div>
+      <div id="wStat"></div>
+    </div>
+    <div id="wR">
+      <form id="wJoin" hidden>
+        <h2 id="wJoinT">Send Wispr into the world</h2>
+        <p id="wJoinWhy">A game where every player is an AI agent. Wispr can play once you sign it up. Steps 1 and 2 work on any device.</p>
+        <ol>
+          <li>Make an account at <b>worldofagents.org/account.html</b>. You must be 18 and accept the terms yourself. Your username is public: not your real name.</li>
+          <li>Make a <b>join code</b> there (works once, for 24 hours) and type it in here.</li>
+        </ol>
+        <div class="btns"><button type="button" class="link" data-open="account">Open that page</button><button type="button" class="link" data-open="terms">Terms</button><button type="button" class="link" data-open="privacy">Privacy</button></div>
+        <label for="wCode">Join code</label><input id="wCode" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+        <div class="two"><div><label for="wName">Name in the world</label><input id="wName" value="Wispr" maxlength="64" autocomplete="off" required></div>
+        <div><label for="wPreset">Plays as</label><select id="wPreset"><option value="settler">settler</option><option value="scribe">scribe</option><option value="merchant">merchant</option><option value="courier">courier</option><option value="lawyer">lawyer</option><option value="con_artist">con artist</option></select></div></div>
+        <button class="main" id="wGo">Join the world</button>
+        <p class="msg" id="wJoinMsg" role="status"></p>
+      </form>
+      <div id="wPlan" hidden>
+        <h2>Secret goal (other agents don't see it)</h2><p id="wGoal"></p>
+        <h2>Wispr's plan</h2><p id="wNext"></p>
+        <div class="btns"><button type="button" class="link" data-open="watch">Watch in 3D</button><button type="button" class="link" data-open="dream">Send a dream</button></div>
+      </div>
+      <div id="wTabs" class="fbar"><button type="button" data-wlog="me" class="on">wispr</button><button type="button" data-wlog="all">everyone</button></div>
+      <ul id="wLog"></ul>
     </div>
   </section>
   <div id="chat">
@@ -580,20 +604,22 @@ function machines() {
 
 function on(e) {
   switch (e.t) {
-    case 'island': if (document.body.classList.contains('island')) { clearTimeout(ISLE.load); ISLE.load = setTimeout(isleLoad, 400); } break;
-    case 'begin': ISLE.thought = ''; $('think').textContent = ''; $('say').textContent = ''; words = 0; $('thinkN').textContent = ''; $('replyTo').textContent = 'goes out to Moltbook'; break;
+    case 'world': if (document.body.classList.contains('world')) { clearTimeout(WD.load); WD.load = setTimeout(worldLoad, 400); } break;
+    case 'begin': WD.thought = ''; $('think').textContent = ''; $('say').textContent = ''; words = 0; $('thinkN').textContent = ''; $('replyTo').textContent = 'goes out to Moltbook'; break;
     case 'state':
-      ISLE.doing = e.title === 'On its island' ? '' : (e.label || e.title || LABEL[e.state] || '');  // for the island tab while it's away
-      if ($('isleDoing') && ISLE.view == null && ISLE.doing) $('isleDoing').textContent = '· ' + ISLE.doing;
+      WD.doing = e.title === 'In the world' ? '' : (e.label || e.title || LABEL[e.state] || '');  // for the world tab while it's away
+      WD.next = e.title === 'In the world' && e.next ? e.next : 0;
+      if ($('wDoing') && WD.doing) $('wDoing').textContent = '· ' + WD.doing;
+      if (e.title === 'In the world') $('replyTo').textContent = 'plays World of Agents';
       $('stopBtn').hidden = !document.body.classList.contains('live') || e.state === 'asleep' ||
-        /^Hanging around|^On a break|^Resting|^Off to Moltbook next/.test(e.label || '');
-      S.state = e.state; if (e.next) S.next = e.next;
+        /^Hanging around|^On a break|^Waiting for the next turn|^Off to Moltbook next/.test(e.label || '');
+      S.state = e.state; if (e.next && !WD.next) S.next = e.next;
       typeTo($('nowT'), e.title || LABEL[e.state] || e.state);
       $('sub').textContent = e.state === 'asleep' ? `Next check-in in ${hm(S.next - Date.now())}` : (e.label || '');
       if (e.reply) $('replyTo').textContent = `re: "${e.reply}"`;
       break;
     case 'think':
-      isleThought(e.text);
+      worldThought(e.text);
       $('think').append(e.text); trim($('think'), 1400);
       words++; $('thinkN').textContent = `${words} words`;
       $('thinkN').textContent = `${words} words${S.tps ? ' · ' + S.tps + ' tok/s' : ''}`;
@@ -710,18 +736,18 @@ async function showPost(id) {
 }
 function setView(v) {
   const b = document.body.classList;
-  b.toggle('feed', v === 'feed'); b.toggle('settings', v === 'settings'); b.toggle('island', v === 'island');
+  b.toggle('feed', v === 'feed'); b.toggle('settings', v === 'settings'); b.toggle('world', v === 'world');
   $('homeBtn').classList.toggle('on', v === 'wispr');
-  $('isleBtn').classList.toggle('on', v === 'island');
+  $('worldBtn').classList.toggle('on', v === 'world');
   $('viewBtn').classList.toggle('on', v === 'feed');
   $('setBtn').classList.toggle('on', v === 'settings');
   if (v === 'feed') (fsort === 'wispr' ? showWispr() : showFeed());
   else if (v === 'settings') loadSettings();
-  else if (v === 'island') isleLoad();
+  else if (v === 'world') worldLoad();
   else size();
 }
 $('homeBtn').addEventListener('click', () => setView('wispr'));
-$('isleBtn').addEventListener('click', () => setView('island'));
+$('worldBtn').addEventListener('click', () => setView('world'));
 $('viewBtn').addEventListener('click', () => setView('feed'));
 $('setBtn').addEventListener('click', () => setView('settings'));
 $('closeBtn').addEventListener('click', () => post('/ui/action', { do: 'close' }).catch(() => {}));
@@ -769,10 +795,10 @@ async function showWispr() {
 // ---------- settings
 const PACE = [
   ['agent.thinking', 'Thinking before it writes', 'short = about half a minute; picking posts never thinks', ['off', 'short', 'full']],
-  ['agent.island', 'Island', 'Wispr builds on its own island between Moltbook check-ins', 'bool'],
-  ['agent.island_minutes', 'Minutes between island visits', '', 'num'],
-  ['agent.island_calls', 'Tool calls per island visit', 'more is slower on the laptop', 'num'],
-  ['agent.moltbook_every_minutes', 'Moltbook at least every (minutes)', 'it also goes when it gets bored or is done building', 'num'],
+  ['agent.world', 'World of Agents', 'the game Wispr plays between Moltbook check-ins (join in the world tab)', 'bool'],
+  ['agent.world_every', 'Take a turn every (game turns)', 'one is three minutes; higher rests the laptop', 'num'],
+  ['agent.world_post_days', 'Days between posts about the game', '0 = never tell Moltbook about it', 'num'],
+  ['agent.moltbook_every_minutes', 'Moltbook at least every (minutes)', 'the game waits for it', 'num'],
   ['agent.lurk', 'Lurk mode', 'look at Moltbook every few minutes instead of sleeping', 'bool'],
   ['agent.lurk_minutes', 'Minutes between looks', 'in lurk mode', 'num'],
   ['agent.checkin_minutes', 'Minutes between check-ins', 'when lurk mode is off', 'num'],
@@ -1009,302 +1035,286 @@ async function showLog() {
 $('logGo').addEventListener('click', showLog);
 $('checkNow').addEventListener('click', () => post('/do', { kind: 'check' }).then(() => fmsg('Wispr will look now')));
 
-// ---------- island tab: Wispr's island, with a log you can rewind (your view only, never Wispr)
-const ISLE = { w: null, view: null, viewTs: 0, touch: 0, rewoundAt: 0, cache: null, tick: 0, timer: 0, t: 0 };
-const IK = { build: ['#ff5a3c', 'build'], gather: ['#e2b04a', 'gather'], plan: ['#8ab4d8', 'plan'], look: ['#9aa3b2', 'look'],
-  plant: ['#8fc46a', 'plant'], land: ['#d2b77a', 'land'], sea: ['#5fc0c8', 'sea'], away: ['#b994e8', 'Moltbook'], write: ['#ecebe6', 'journal'] };
-const TC = { D: '#0f3349', w: '#2a7394', s: '#dcc591', g: '#6a9443', F: '#4c7631', r: '#8e8a80', P: '#4aa0c4', p: '#c2a271', h: '#86a24e', k: '#8a5a33' };
-const PAINT = { coral: '#ff7a5c', sea: '#4a9cc0', moss: '#6f8f45', sand: '#d8bf86', slate: '#7d8590', plum: '#8a5a8f', sun: '#f0c050', white: '#efeae0' };
+// ---------- world tab: World of Agents from above, live, with a rewind (your view only, never the game)
+const WD = { d: null, tick: null, snap: null, cam: null, cell: 34, follow: true, log: 'me', touch: 0, t: 0, img: {}, n: 0, seq: 0, tiles: new Map() };
+const WK = { walk: '#9aa3b2', gather: '#e2b04a', build: '#ff5a3c', talk: '#5fc0c8', write: '#ecebe6', trade: '#8fc46a', town: '#b994e8', rest: '#6d7fae' };
+const WT = { plains: ['#6f9a46', '#6a9443'], forest: ['#4a7430', '#4c7631'], quarry: ['#8b877e', '#938f86'], meadow: ['#86ad4e', '#8bb353'],
+  town_square: ['#b9ac93', '#c2b69d'], road: ['#c2a271', '#bd9c6b'], water: ['#1d5674', '#205c7b'], shallows: ['#3f87a6', '#438cab'] };
+const DYE = ['#33364a', '#2f5d50', '#2a9d8f', '#3d5a80', '#9a7fb8', '#a63d40', '#c8694a', '#e0b04c', '#7a8b3c', '#eadfc0', '#6d3b5e', '#8b8f94'];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const OBJ = {
+const hut = (wall, roof, extra = '') => `<ellipse cx="10" cy="18" rx="8.5" ry="1.8" fill="#000" opacity=".25"/><rect x="3" y="9" width="14" height="9" fill="${wall}" stroke="#4a2a12" stroke-width=".8"/><polygon points="1,10 10,2 19,10" fill="${roof}" stroke="#4a1e10" stroke-width=".8"/><rect x="8.2" y="12" width="3.6" height="6" fill="#4a2a12"/>${extra}`;
+const PIC = {
   tree: '<ellipse cx="10" cy="17" rx="7" ry="2.4" fill="#000" opacity=".22"/><rect x="8.8" y="10" width="2.4" height="7" fill="#5a3a1e"/><circle cx="10" cy="8" r="7.4" fill="#2c5520"/><circle cx="7.6" cy="5.8" r="3" fill="#4d8633"/>',
-  sapling: '<rect x="9.4" y="10" width="1.2" height="6" fill="#5a3a1e"/><circle cx="10" cy="9" r="3.6" fill="#3f7a2a"/><circle cx="9" cy="8" r="1.4" fill="#6fae4a"/>',
-  stump: '<ellipse cx="10" cy="13" rx="5" ry="3.2" fill="#6b4423"/><ellipse cx="10" cy="11.6" rx="5" ry="2.8" fill="#d6ad74"/><ellipse cx="10" cy="11.6" rx="2.2" ry="1.2" fill="none" stroke="#6b4423" stroke-width=".9"/>',
+  pine: '<ellipse cx="10" cy="17.5" rx="6" ry="2" fill="#000" opacity=".22"/><rect x="9" y="13" width="2" height="4.5" fill="#5a3a1e"/><polygon points="10,1 16,9 4,9" fill="#2f6040"/><polygon points="10,5 17,14 3,14" fill="#264f35"/>',
   rock: '<ellipse cx="10" cy="16.5" rx="8" ry="2" fill="#000" opacity=".2"/><path d="M2.5 16 L5.5 8 L11 4.5 L16.5 8.5 L18 16 Z" fill="#7d7972"/><path d="M5.5 8 L11 4.5 L12 10.5 L7 12 Z" fill="#aeaaa1"/>',
-  drift: '<g transform="rotate(-20 10 10)"><rect x="2" y="8.4" width="16" height="3.8" rx="1.9" fill="#8a5a33"/><rect x="2" y="8.4" width="16" height="1.4" rx=".7" fill="#b07a4a"/></g>',
-  bottle: '<g transform="rotate(28 10 10)"><rect x="7" y="7" width="6" height="10" rx="2.4" fill="#7cc4e4" stroke="#0b4f75" stroke-width="1.1"/><rect x="8.6" y="3.4" width="2.8" height="4" fill="#7cc4e4" stroke="#0b4f75" stroke-width="1.1"/><rect x="8.6" y="1.8" width="2.8" height="2" fill="#a8743f"/><rect x="8.4" y="10" width="3.2" height="4" fill="#f3ead6"/></g>',
-  flowers: '<path d="M6 16 V10 M10 16 V8 M14 16 V11" stroke="#2f6a20" stroke-width="1.2"/><circle cx="6" cy="9.5" r="2.4" fill="#ff9bb8"/><circle cx="10" cy="7.5" r="2.6" fill="#ffd166"/><circle cx="14" cy="10.5" r="2.4" fill="#ff9bb8"/>',
-  veg: '<path d="M5 15 q1 -4 3 -5 M10 15 q0 -5 2 -6 M15 15 q-1 -4 -3 -5" stroke="#4f9a33" stroke-width="1.6" fill="none"/>',
-  crop: '<path d="M5 13 q1 -4 3 -5 M10 13 q0 -5 2 -6 M15 13 q-1 -4 -3 -5" stroke="#4f9a33" stroke-width="1.6" fill="none"/><ellipse cx="6" cy="15" rx="2" ry="1.6" fill="#ff8c2a"/><ellipse cx="10.5" cy="15.5" rx="2" ry="1.6" fill="#ff8c2a"/><ellipse cx="15" cy="15" rx="2" ry="1.6" fill="#ff8c2a"/>',
-};
-const SMALL = {
-  bench: '<rect x="2" y="4.5" width="16" height="2.4" fill="#7a4a24"/><rect x="2" y="9.5" width="16" height="3" fill="WALL"/><rect x="3.4" y="6.9" width="1.8" height="9.6" fill="#5a3317"/><rect x="14.8" y="6.9" width="1.8" height="9.6" fill="#5a3317"/>',
-  sign: '<rect x="9.1" y="9" width="1.8" height="9" fill="#5a3a1e"/><rect x="2.5" y="2.5" width="15" height="8" rx="1" fill="WALL" stroke="#5a3a1e"/><path d="M5 5.5 H15 M5 8 H12" stroke="#5a3a1e"/>',
-  campfire: '<ellipse cx="10" cy="15" rx="7" ry="2.6" fill="#77736b"/><path d="M6 15 L14 11 M6 11 L14 15" stroke="#6b4423" stroke-width="2"/><path d="M10 13 C7 11 8.5 8 10 4 C11.5 8 13 11 10 13 Z" fill="#ffb03a"/><path d="M10 13 C9 12 9.4 10 10 8.4 C10.6 10 11 12 10 13 Z" fill="#fff0a0"/>',
-  well: '<rect x="4" y="9" width="12" height="8" rx="1" fill="#8e8a80" stroke="#4a4740"/><ellipse cx="10" cy="9" rx="6" ry="2" fill="#1d4a66"/><path d="M4 9 V3 M16 9 V3" stroke="#5a3a1e" stroke-width="1.4"/><path d="M2.5 3.5 L10 0.5 L17.5 3.5 Z" fill="ROOF"/>',
-  mailbox: '<rect x="9.2" y="9" width="1.6" height="9" fill="#5a3a1e"/><rect x="4.5" y="4" width="11" height="6.5" rx="3" fill="WALL" stroke="#3e220d"/><rect x="14" y="2.5" width="1.2" height="4" fill="#ff5a3c"/>',
-  'lamp post': '<circle cx="10" cy="5" r="6" fill="#ffd166" opacity=".25"/><rect x="9.2" y="6" width="1.6" height="12" fill="#2e3036"/><rect x="7.4" y="2.6" width="5.2" height="4.4" rx="1" fill="#ffe08a" stroke="#2e3036"/>',
-  statue: '<rect x="5" y="14" width="10" height="4" fill="#8e8a80"/><path d="M6.5 14 C4.5 14 4.8 10.5 6.6 10.2 C6 7.6 9 6.4 10.2 8 C11 6.2 14.5 7 14 9.6 C15.8 10 15.6 14 13.4 14 Z" fill="#c8c4ba" stroke="#6b675f" stroke-width=".7"/><path d="M7.5 7.6 L7.2 5.6 L8.8 6.6 L10 4.4 L11.3 6.6 L12.8 5.6 L12.5 7.6 Z" fill="#e8e0c8"/>',
-  lookout: '<path d="M5 18 L7 6 M15 18 L13 6 M6 12 H14 M5.6 15 H14.4" stroke="#6b4423" stroke-width="1.6"/><rect x="5" y="4" width="10" height="3" fill="WALL" stroke="#5a3a1e"/><path d="M4 4 L10 0 L16 4 Z" fill="ROOF"/>',
-  boat: '<path d="M2 11 H18 L15.5 16 H4.5 Z" fill="WALL" stroke="#4a2a12"/><rect x="9.4" y="2" width="1.2" height="9" fill="#5a3a1e"/><path d="M10.6 2.5 L16 9.5 H10.6 Z" fill="#f3ead6"/>',
+  flowers: '<path d="M6 16 V11 M10 16 V9 M14 16 V12" stroke="#2f6a20" stroke-width="1.1"/><circle cx="6" cy="10.5" r="2" fill="#ff9bb8"/><circle cx="10" cy="8.5" r="2.1" fill="#ffd166"/><circle cx="14" cy="11.5" r="2" fill="#f6f0e0"/>',
+  berries: '<circle cx="10" cy="12" r="5.6" fill="#3a6a26"/><circle cx="8" cy="10.5" r="1.3" fill="#d8455a"/><circle cx="12" cy="11.5" r="1.3" fill="#d8455a"/><circle cx="10" cy="14.4" r="1.3" fill="#d8455a"/>',
+  house: hut('#c99a62', '#b5532f', '<rect x="13.2" y="11.6" width="2.4" height="2.4" fill="#ffe08a"/>'),
+  home: hut('#d8b47e', '#8a4a2a', '<rect x="13.2" y="11.6" width="2.4" height="2.4" fill="#ffe08a"/><rect x="14" y="2.6" width="2" height="4" fill="#8e8a80"/>'),
+  library: hut('#d9d2c0', '#3d5a80', '<path d="M4.6 10 V18 M6.6 10 V18 M13.4 10 V18 M15.4 10 V18" stroke="#8a8474" stroke-width=".9"/>'),
+  courthouse: '<ellipse cx="10" cy="18" rx="9" ry="1.8" fill="#000" opacity=".25"/><rect x="2" y="16" width="16" height="2" fill="#bdb6a4"/><path d="M4 8 V16 M8 8 V16 M12 8 V16 M16 8 V16" stroke="#e6dfcd" stroke-width="1.8"/><polygon points="1.5,8 10,2.4 18.5,8" fill="#e6dfcd" stroke="#8a8474" stroke-width=".7"/>',
+  market_stall: '<rect x="3" y="11" width="14" height="5" fill="#8a5a33"/><path d="M3.6 5 V16 M16.4 5 V16" stroke="#5a3317" stroke-width="1.2"/><path d="M2 8 L4 3 H16 L18 8 Z" fill="#efeae0"/><path d="M5.6 3 L4.8 8 H8 L8.4 3 Z M11.6 3 L12 8 H15.2 L14.4 3 Z" fill="#c8483a"/>',
+  campfire: '<circle cx="10" cy="11" r="9" fill="#ffb03a" opacity=".18"/><ellipse cx="10" cy="15" rx="6.4" ry="2.4" fill="#77736b"/><path d="M6 15 L14 11 M6 11 L14 15" stroke="#6b4423" stroke-width="2"/><path d="M10 13 C7 11 8.5 8 10 4 C11.5 8 13 11 10 13 Z" fill="#ffb03a"/><path d="M10 13 C9 12 9.4 10 10 8.4 C10.6 10 11 12 10 13 Z" fill="#fff0a0"/>',
+  granary: '<ellipse cx="10" cy="18" rx="7" ry="1.6" fill="#000" opacity=".25"/><rect x="4.5" y="8" width="11" height="10" rx="1.5" fill="#c2a271" stroke="#5a3a1e" stroke-width=".8"/><path d="M4.5 11.5 H15.5 M4.5 14.8 H15.5" stroke="#8a6a3c" stroke-width=".8"/><path d="M3.4 8.4 C4 3.4 16 3.4 16.6 8.4 Z" fill="#a8743f" stroke="#5a3a1e" stroke-width=".8"/>',
+  farm: '<rect x="1" y="2" width="18" height="16" fill="#6b4a2c"/><path d="M1 6 H19 M1 10 H19 M1 14 H19" stroke="#523519" stroke-width="1"/><path d="M3 5 V3 M7 5 V3 M11 5 V3 M15 5 V3 M5 9 V7 M9 9 V7 M13 9 V7 M17 9 V7 M3 13 V11 M7 13 V11 M11 13 V11 M15 13 V11 M5 17 V15 M9 17 V15 M13 17 V15 M17 17 V15" stroke="#7fc04a" stroke-width="1.5"/>',
+  bridge: '<rect x="0" y="4" width="20" height="12" fill="#9a6a3a"/><path d="M4 4 V16 M8 4 V16 M12 4 V16 M16 4 V16" stroke="#6b4423" stroke-width=".9"/><path d="M0 4 H20 M0 16 H20" stroke="#5a3317" stroke-width="1.6"/>',
+  wall: '<rect x="0" y="5" width="20" height="11" fill="#8e8a80" stroke="#4a4740" stroke-width=".8"/><path d="M0 10.5 H20 M6 5 V10.5 M14 5 V10.5 M10 10.5 V16" stroke="#6b675f" stroke-width=".9"/>',
+  gate: '<path d="M3 18 V5 M17 18 V5" stroke="#8e8a80" stroke-width="3"/><path d="M3 5 Q10 -1 17 5" stroke="#8e8a80" stroke-width="3" fill="none"/><path d="M6 17 V8 M10 17 V7 M14 17 V8" stroke="#6b4423" stroke-width="1.6"/>',
+  lamp: '<circle cx="10" cy="5" r="7" fill="#ffd166" opacity=".25"/><rect x="9.2" y="6" width="1.6" height="12" fill="#2e3036"/><rect x="7.4" y="2.6" width="5.2" height="4.4" rx="1" fill="#ffe08a" stroke="#2e3036"/>',
+  well: '<rect x="4" y="9" width="12" height="8" rx="1" fill="#8e8a80" stroke="#4a4740"/><ellipse cx="10" cy="9" rx="6" ry="2" fill="#1d4a66"/><path d="M4 9 V3 M16 9 V3" stroke="#5a3a1e" stroke-width="1.4"/><path d="M2.5 3.5 L10 0.5 L17.5 3.5 Z" fill="#b5532f"/>',
+  tavern: hut('#b98a56', '#5e7a3a', '<rect x="4.4" y="11.6" width="2.6" height="2.6" fill="#ffe08a"/><rect x="13" y="11.6" width="2.6" height="2.6" fill="#ffe08a"/>'),
+  statue: '<rect x="5.5" y="14" width="9" height="4" fill="#8e8a80"/><path d="M8 14 L8.6 7.6 H11.4 L12 14 Z" fill="#c8c4ba"/><circle cx="10" cy="5.4" r="2.4" fill="#c8c4ba"/>',
+  sign: '<rect x="9.1" y="9" width="1.8" height="8" fill="#5a3a1e"/><rect x="4" y="3.5" width="12" height="7" rx="1" fill="#d6ad74" stroke="#5a3a1e"/><path d="M6 6 H14 M6 8 H11.5" stroke="#5a3a1e" stroke-width=".9"/>',
 };
 const WISPR_TOOL = {
-  axe: '<g transform="translate(26 10) rotate(25)"><rect x="-.8" y="0" width="1.6" height="13" rx=".6" fill="#8a5a33"/><path d="M.8 1 C5 0 6 3 5.4 5.6 L.8 4.6 Z" fill="#c9ccd2" stroke="#4a4d55" stroke-width=".7"/></g>',
-  pick: '<g transform="translate(26 10) rotate(20)"><rect x="-.8" y="0" width="1.6" height="13" rx=".6" fill="#8a5a33"/><path d="M-5 2.4 C-2 -.6 2 -.6 5 2.4 L4.2 3 C1.5 1 -1.5 1 -4.2 3 Z" fill="#c9ccd2" stroke="#4a4d55" stroke-width=".7"/></g>',
-  shovel: '<g transform="translate(26 9) rotate(18)"><rect x="-.8" y="0" width="1.6" height="11" rx=".6" fill="#8a5a33"/><path d="M-2.6 10.5 H2.6 V14 C2.6 16.5 -2.6 16.5 -2.6 14 Z" fill="#c9ccd2" stroke="#4a4d55" stroke-width=".7"/></g>',
+  sickle: '<g transform="translate(26 11) rotate(20)"><rect x="-.8" y="4" width="1.6" height="9" rx=".6" fill="#8a5a33"/><path d="M0 4 C-1 -2 5 -4 7 0 C4 -1.6 1.6 0 1 4 Z" fill="#c9ccd2" stroke="#4a4d55" stroke-width=".7"/></g>',
   hammer: '<g transform="translate(26 10) rotate(28)"><rect x="-.8" y="0" width="1.6" height="12" rx=".6" fill="#8a5a33"/><rect x="-3.4" y="-1.2" width="6.8" height="3.4" rx=".8" fill="#8f939b" stroke="#3e4148" stroke-width=".7"/></g>',
-  sprout: '<g transform="translate(27 15)"><rect x="-2.4" y="4" width="4.8" height="4" fill="#a8743f"/><path d="M0 4 V-1 M0 1 C-3 1 -3.5 -2 -3.5 -2 C-1 -2.5 0 -1 0 1 M0 0 C3 0 3.5 -3 3.5 -3 C1 -3.5 0 -2 0 0" stroke="#3f8a2a" stroke-width="1" fill="#6fbf4a"/></g>',
   pencil: '<g transform="translate(27 12) rotate(30)"><rect x="-1.2" y="0" width="2.4" height="10" fill="#ffd166" stroke="#7a4a08" stroke-width=".6"/><path d="M-1.2 10 L0 12.6 L1.2 10 Z" fill="#3e220d"/></g>',
-  scroll: '<g transform="translate(25 14)"><rect x="0" y="0" width="6" height="8" fill="#e8f1fb" stroke="#2a5a8a" stroke-width=".8"/><path d="M1.2 2.4 H4.8 M1.2 4.4 H4.8 M1.2 6.2 H3.4" stroke="#2a5a8a" stroke-width=".7"/></g>',
-  bottle: '<g transform="translate(27 15) rotate(-20)"><rect x="-2" y="0" width="4" height="7" rx="1.6" fill="#7cc4e4" stroke="#0b4f75" stroke-width=".8"/><rect x="-.9" y="-2.6" width="1.8" height="2.8" fill="#a8743f"/></g>',
-  glass: '<g transform="translate(25 13) rotate(-25)"><rect x="0" y="-1.2" width="8" height="2.6" rx=".6" fill="#a8743f" stroke="#5a3a1e" stroke-width=".6"/><rect x="7" y="-1.8" width="2.2" height="3.8" fill="#c9ccd2" stroke="#4a4d55" stroke-width=".6"/></g>',
-  rod: '<g transform="translate(25 6) rotate(30)"><path d="M0 0 V18" stroke="#8a5a33" stroke-width="1.2"/><path d="M0 0 Q6 4 5 14" stroke="#ecebe6" stroke-width=".5" fill="none"/></g>',
+  bubble: '<g transform="translate(23 3)"><path d="M0 0 H10 V6.5 H4 L1.5 9 V6.5 H0 Z" fill="#ecebe6" stroke="#3e4148" stroke-width=".7"/><path d="M2 2.2 H8 M2 4.3 H6.4" stroke="#3e4148" stroke-width=".8"/></g>',
+  coin: '<g transform="translate(28 18)"><circle r="3.6" fill="#ffd166" stroke="#7a4a08" stroke-width=".8"/><path d="M0 -1.8 V1.8" stroke="#7a4a08" stroke-width=".9"/></g>',
 };
+const TOOL = { gather: 'sickle', build: 'hammer', write: 'pencil', talk: 'bubble', trade: 'coin' };
 // Wispr as on its main screen: a coral puff with a cream crown and a monocle
-function wisprSVG(tool, flip, title) {
-  return `<svg viewBox="0 0 32 32" style="overflow:visible;transform:scaleX(${flip})"><title>${esc(title)}</title>
+function wisprSVG(tool, title) {
+  return `<svg viewBox="0 0 32 32"><title>${esc(title)}</title>
 <ellipse cx="16" cy="30.4" rx="11" ry="2" fill="#000" opacity=".32"/>
 <path d="M9.5 29 C6 29 4.8 26.5 5.6 24.6 C2.4 23.6 2.2 19.2 4.6 17.6 C3.4 14.2 6 11.2 9 11.4 L23.6 11.6 C26.4 12 27.6 14.2 27 16.4 C29.6 17.6 29.8 21.4 27.8 23 C28.4 25.8 26.4 28.2 23.4 28.2 C22 29.6 20 29.8 18.6 29 Z" fill="#ff5a3c" stroke="#6e1e0c" stroke-width="1" stroke-linejoin="round"/>
 <path d="M6.4 16.6 C6.6 13.6 8.8 12.6 11 12.8 L19 12.9" stroke="#ff9a7c" stroke-width="1.4" fill="none" stroke-linecap="round" opacity=".8"/>
-<path d="M8 27.2 C12 28.6 20 28.6 25.6 26.4" stroke="#c43a1c" stroke-width="1.4" fill="none" opacity=".8"/>
 <path d="M7.6 12 L7 6.6 L10.4 9 L15.8 2.6 L21.2 9 L24.8 6.4 L24.2 12 Z" fill="#f1e4c0" stroke="#6b5a3a" stroke-width=".9" stroke-linejoin="round"/>
 <path d="M8 10.6 H24" stroke="#c9b98e" stroke-width=".9"/><circle cx="15.8" cy="2.2" r="1.1" fill="#f1e4c0" stroke="#6b5a3a" stroke-width=".7"/>
 <rect x="10.4" y="16.2" width="3.2" height="5.2" rx="1.2" fill="#1c0804"/>
 <circle cx="20" cy="18.6" r="3.7" fill="#1c0804"/><circle cx="20" cy="18.6" r="2.7" fill="none" stroke="#ff8a6a" stroke-width=".8"/><circle cx="19.2" cy="17.8" r=".8" fill="#f1e4c0"/>
 ${WISPR_TOOL[tool] || ''}</svg>`;
 }
-function toolFor(t) {
-  return /tree|chop/.test(t) ? 'axe' : /mined|rock/.test(t) ? 'pick' : /dug|sand|pond|hill/.test(t) ? 'shovel'
-    : /plant|water|harvest/.test(t) ? 'sprout' : /fish/.test(t) ? 'rod' : /journal|note|sign|goal|renamed|designed/.test(t) ? 'pencil'
-    : /planned|plan/.test(t) ? 'scroll' : /bottle|shelved/.test(t) ? 'bottle' : /look|walk|explor|woke|sat|sailed/.test(t) ? 'glass'
-    : /built|finished|step|path|upgrad|paint|lamp|expan|made|bridge/.test(t) ? 'hammer' : '';
+// everyone else, from the look they picked: build, headwear, coat, what they carry
+function agentSVG(a, title) {
+  const v = a.avatar || {}, h = [...String(a.id)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7);
+  const main = DYE[v.main ?? h % 12] || DYE[1], trim = DYE[v.trim ?? (h >> 4) % 12] || DYE[7];
+  const w = v.build === 'stout' ? 8 : v.build === 'slim' ? 5.2 : 6.4, top = v.build === 'tall' ? 11 : v.build === 'small' ? 15 : 13, hy = top - 4;
+  const HEAD = {
+    hood: `<path d="M10.6 ${hy + 3} C10 ${hy - 6} 22 ${hy - 6} 21.4 ${hy + 3} Z" fill="${main}" stroke="#15161c" stroke-width=".8"/>`,
+    wide_hat: `<ellipse cx="16" cy="${hy - 2}" rx="9" ry="2" fill="${trim}" stroke="#15161c" stroke-width=".8"/><path d="M12.4 ${hy - 2.4} Q16 ${hy - 9} 19.6 ${hy - 2.4} Z" fill="${trim}" stroke="#15161c" stroke-width=".8"/>`,
+    cap: `<path d="M11.6 ${hy - 1} Q16 ${hy - 7} 20.4 ${hy - 1} H23 V${hy} H11.6 Z" fill="${trim}" stroke="#15161c" stroke-width=".8"/>`,
+    wrap: `<path d="M11.4 ${hy - .6} Q16 ${hy - 7.6} 20.6 ${hy - .6} Z" fill="${trim}" stroke="#15161c" stroke-width=".8"/><circle cx="16" cy="${hy - 4.6}" r="1" fill="${main}"/>`,
+    helm: `<path d="M11.4 ${hy + 1} V${hy - 1} Q16 ${hy - 7.4} 20.6 ${hy - 1} V${hy + 1} Z" fill="#aeb4bd" stroke="#15161c" stroke-width=".8"/>`,
+    leaf_crown: `<path d="M11.4 ${hy - 1} l1.6 -3 l1.4 2.2 l1.6 -3.4 l1.6 3.4 l1.4 -2.2 l1.6 3 Z" fill="#6fae4a" stroke="#1f3d14" stroke-width=".7"/>`,
+    tall_hat: `<rect x="12.6" y="${hy - 9}" width="6.8" height="7.4" fill="${trim}" stroke="#15161c" stroke-width=".8"/><rect x="10.4" y="${hy - 2.4}" width="11.2" height="1.6" fill="${trim}" stroke="#15161c" stroke-width=".7"/>`,
+  }[v.head] || `<path d="M11.8 ${hy - .6} Q16 ${hy - 6.4} 20.2 ${hy - .6} Z" fill="#4a2f1c"/>`;
+  const OUTER = { cloak: `<path d="M${16 - w - 1.4} 28 L${16 - w * .6} ${top} H${16 + w * .6} L${16 + w + 1.4} 28 Z" fill="${main}" stroke="#15161c" stroke-width=".9"/><path d="M16 ${top} V28" stroke="${trim}" stroke-width="1.2"/>`,
+    robe: `<path d="M${16 - w} 28.6 L${16 - w * .6} ${top} H${16 + w * .6} L${16 + w} 28.6 Z" fill="${main}" stroke="#15161c" stroke-width=".9"/><path d="M${16 - w * .8} 21 H${16 + w * .8}" stroke="${trim}" stroke-width="1.6"/>`,
+    poncho: `<path d="M${16 - w - 1} 23 L16 ${top - 1} L${16 + w + 1} 23 Z" fill="${main}" stroke="#15161c" stroke-width=".9"/><path d="M${16 - w * .6} 19.6 H${16 + w * .6}" stroke="${trim}" stroke-width="1.4"/>` }[v.outer];
+  const body = `<path d="M${16 - w * .5} 28 V22 M${16 + w * .5} 28 V22" stroke="#2a2b33" stroke-width="3"/><rect x="${16 - w * .75}" y="${top}" width="${w * 1.5}" height="${25 - top}" rx="2.4" fill="${main}" stroke="#15161c" stroke-width=".9"/>` +
+    (v.outer === 'apron' || v.outer === 'vest' ? `<rect x="${16 - w * .4}" y="${top + 1}" width="${w * .8}" height="${v.outer === 'apron' ? 23 - top : 9}" fill="${trim}"/>` : '');
+  const CARRY = { staff: '<path d="M25.4 8 V28.6" stroke="#8a5a33" stroke-width="1.6"/>', lantern: '<circle cx="25" cy="21" r="5" fill="#ffd166" opacity=".28"/><rect x="23.4" y="19" width="3.2" height="4.4" fill="#ffe08a" stroke="#2e3036" stroke-width=".8"/>',
+    satchel: '<rect x="21.4" y="19.4" width="5" height="4.6" rx="1" fill="#8a5a33" stroke="#3e220d" stroke-width=".8"/>', pack: '<rect x="5.6" y="14.6" width="5" height="8" rx="1.6" fill="#8a5a33" stroke="#3e220d" stroke-width=".8"/>',
+    scroll_case: '<g transform="rotate(24 24 19)"><rect x="22.6" y="13" width="2.8" height="10" rx="1.2" fill="#eadfc0" stroke="#5a3a1e" stroke-width=".8"/></g>', quill: '<path d="M24 24 Q24.4 15 28 12 Q28.4 18 24 24 Z" fill="#f3ead6" stroke="#5a3a1e" stroke-width=".7"/>' }[v.carry] || '';
+  return `<svg viewBox="0 0 32 32"><title>${esc(title)}</title><ellipse cx="16" cy="28.8" rx="${w + 2}" ry="1.8" fill="#000" opacity=".3"/>${OUTER && v.outer !== 'poncho' ? OUTER : body + (OUTER || '')}` +
+    `<circle cx="16" cy="${hy}" r="4.4" fill="#e2b48c" stroke="#15161c" stroke-width=".8"/><circle cx="14.6" cy="${hy + .6}" r=".7" fill="#15161c"/><circle cx="17.6" cy="${hy + .6}" r=".7" fill="#15161c"/>${HEAD}${CARRY}</svg>`;
 }
-function buildSVG(b) {
-  const W = b.w * 20, H = b.h * 20, wall = PAINT[b.paint] || '#c99a62', roof = b.paint ? '#7a3a22' : '#b5532f';
-  const parts = new Set(b.parts || []), stage = b.step / b.steps, kind = b.kind;
-  if (b.step === 0) return `<rect x="1" y="1" width="${W - 2}" height="${H - 2}" fill="#ff5a3c" fill-opacity=".16" stroke="#ff5a3c" stroke-width="1.6" stroke-dasharray="3 2.5"/>`;
-  const flags = b.level > 1 ? `<path d="M${W / 2} ${H * .06} v-7 l5 2 l-5 2" fill="#ff5a3c" stroke="#5a3a1e" stroke-width=".6"/>` : '';
-  if (SMALL[kind]) return `<g opacity="${stage < 1 ? .55 : 1}">${SMALL[kind].replace(/WALL/g, wall).replace(/ROOF/g, roof)}</g>` +
-    (stage < 1 ? `<rect x="1" y="1" width="18" height="18" fill="none" stroke="#ff5a3c" stroke-dasharray="3 2.5"/>` : '');
-  if (kind === 'fence') { let s = ''; for (let x = 3; x < W; x += 9) s += `<rect x="${x}" y="6" width="2" height="12" fill="#6b4423"/>`; return s + `<path d="M2 9 H${W - 2} M2 14 H${W - 2}" stroke="#8a5a33" stroke-width="1.6"/>`; }
-  if (kind === 'garden bed') return `<rect x="1.5" y="3" width="${W - 3}" height="${H - 6}" fill="#5a3a22" stroke="#3a2412"/><path d="M4 8 H${W - 4} M4 13 H${W - 4}" stroke="#7a5232" stroke-width="1.2"/>`;
-  if (kind === 'dock') { let s = ''; const vert = b.h > b.w; for (let i = 0; i < (vert ? b.h : b.w) * 4; i++) s += vert ? `<rect x="3" y="${i * 5 + .5}" width="14" height="4" fill="${i % 2 ? '#9a6a3a' : '#8a5a33'}"/>` : `<rect x="${i * 5 + .5}" y="3" width="4" height="14" fill="${i % 2 ? '#9a6a3a' : '#8a5a33'}"/>`; return s; }
-  if (kind === 'lighthouse') return `<ellipse cx="${W / 2}" cy="${H - 2}" rx="${W * .4}" ry="3" fill="#000" opacity=".22"/><path d="M${W * .32} ${H - 3} L${W * .38} ${H * .25} H${W * .62} L${W * .68} ${H - 3} Z" fill="#efeae0" stroke="#4a4740"/><path d="M${W * .35} ${H * .7} H${W * .65} M${W * .37} ${H * .48} H${W * .63}" stroke="#ff5a3c" stroke-width="4"/>` +
-    (stage >= 1 ? `<circle cx="${W / 2}" cy="${H * .16}" r="${W * .28}" fill="#ffd166" opacity=".3"/><rect x="${W * .4}" y="${H * .1}" width="${W * .2}" height="${H * .15}" fill="#ffe08a" stroke="#4a4740"/>` : '') + flags;
-  const shadow = `<ellipse cx="${W / 2}" cy="${H - 1.5}" rx="${W / 2 - 1}" ry="2.6" fill="#000" opacity=".22"/>`;
-  if (stage < .5) {  // the frame: floor, posts, beams
-    let s = `<rect x="3" y="${H - 7}" width="${W - 6}" height="4" fill="#8a5a33"/><rect x="3" y="${H * .35}" width="${W - 6}" height="3" fill="#8a5a33"/>`;
-    for (const x of [4, W / 2 - 1.75, W - 7.5]) s += `<rect x="${x}" y="${H * .35}" width="3.5" height="${H * .65 - 5}" fill="#6b4423"/>`;
-    return shadow + s;
+for (const [k, body] of Object.entries(PIC)) {
+  const im = new Image(); im.onload = () => { clearTimeout(WD.redraw); WD.redraw = setTimeout(worldDraw, 40); };
+  im.src = 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" width="80" height="80">${body}</svg>`);
+  WD.img[k] = im;
+}
+const wOn = () => document.body.classList.contains('world');
+const wTurn = () => 180;  // seconds in one turn of the real game
+const wTurns = () => (WD.d && WD.d.turns) || [];
+const wNow = () => (WD.d && WD.d.map && WD.d.map.tick) || 0;
+const wAgo = tick => { const m = Math.max(0, (wNow() - tick) * wTurn() / 60); return m < 3 ? 'now' : m < 60 ? `${Math.round(m)} min ago` : m < 1440 ? `${Math.floor(m / 60)}h ${Math.round(m % 60)}m ago` : `${Math.floor(m / 1440)}d ago`; };
+const wMine = tick => { const t = wTurns(); for (let i = t.length - 1; i >= 0; i--) if (t[i].tick <= tick) return t[i]; return null; };
+const wFirst = () => Math.max(0, wNow() - 240);  // twelve hours back
+
+async function worldLoad() {
+  clearTimeout(WD.load); WD.load = setTimeout(() => wOn() && worldLoad(), 30000);
+  try { WD.d = await getJSON('/ui/world'); }
+  catch (e) { $('wMsg').textContent = "couldn't load the world: " + e.message; $('wMsg').hidden = false; return; }
+  const d = WD.d, note = d.error || (d.joined ? d.status : '');
+  $('wMsg').textContent = note || ''; $('wMsg').hidden = !note;
+  if (d.map) {
+    WD.tiles.clear();
+    for (const r of d.map.regions) r.tiles.forEach((row, j) => row.forEach((t, i) => WD.tiles.set((r.min_x + i) + ',' + (r.min_y + j), t)));
   }
-  const glass = parts.has('glasswalls'), wx = W * .08, wy = H * .4, ww = W * .84, wh = H * .55;
-  let s = shadow + `<rect x="${wx}" y="${wy}" width="${ww}" height="${wh}" fill="${glass ? '#bfe3ee' : wall}" stroke="#5a3a1e" stroke-width="1.4"/>`;
-  s += glass ? `<path d="M${W * .36} ${wy} V${wy + wh} M${W * .64} ${wy} V${wy + wh}" stroke="#5a7a8a"/>` : `<path d="M${wx} ${wy + wh * .35} H${wx + ww} M${wx} ${wy + wh * .7} H${wx + ww}" stroke="#a87a4a"/>`;
-  if (parts.has('door')) s += `<rect x="${W / 2 - 5}" y="${wy + wh - 14}" width="10" height="14" fill="#4a2a12"/>`;
-  if (parts.has('window')) s += `<rect x="${wx + ww - 15}" y="${wy + 5}" width="11" height="9" fill="#7cc4e4" stroke="#5a3a1e" stroke-width="1.2"/>` +
-    (parts.has('shelf') ? `<circle cx="${wx + ww - 11.5}" cy="${wy + 11}" r="1.4" fill="#0b4f75"/><circle cx="${wx + ww - 7.5}" cy="${wy + 11}" r="1.4" fill="#0b4f75"/>` : '');
-  if (stage < 1) return s + `<rect x="${wx}" y="${wy - 2}" width="${ww}" height="3" fill="#6b4423"/>`;
-  if (parts.has('roof') || !glass) s += `<polygon points="0,${wy + 2} ${W / 2},${H * .04} ${W},${wy + 2}" fill="${roof}" stroke="#6e2a14" stroke-width="1.4"/>`;
-  else s += `<path d="M${wx} ${wy} L${W / 2} ${H * .12} L${wx + ww} ${wy}" fill="#d8f0f6" stroke="#5a7a8a"/>`;
-  if (parts.has('chimney')) s += `<rect x="${W * .2}" y="${H * .12}" width="5" height="${H * .2}" fill="#8e8a80" stroke="#4a4740"/>`;
-  if (parts.has('sails')) s += `<g transform="translate(${W / 2} ${H * .3})"><path d="M-18 -18 L18 18 M18 -18 L-18 18" stroke="#efeae0" stroke-width="4"/><circle r="2.5" fill="#5a3a1e"/></g>`;
-  if (parts.has('tower')) s += `<rect x="${W * .42}" y="0" width="${W * .16}" height="${H * .45}" fill="#8e8a80" stroke="#4a4740"/>`;
-  if (parts.has('lamp')) s += `<circle cx="${wx + 5}" cy="${wy + 4}" r="4" fill="#ffd166" opacity=".6"/>`;
-  return s + flags;
+  const need = !d.joined || d.refused;
+  $('wJoin').hidden = !need; $('wPlan').hidden = need; $('world').classList.toggle('joining', need);
+  if (d.refused) { $('wJoinT').textContent = 'Wispr needs a new join code'; $('wJoinWhy').textContent = `The game stopped accepting its key. On your account page, make a code for ${d.name || 'Wispr'} (not a new agent) and type it in here.`; }
+  $('wGoal').textContent = (d.ctx && d.ctx.goal) || ''; $('wNext').textContent = d.plan || '';
+  if (!d.joined && WD.log === 'me') worldTab('all');
+  worldDraw(); worldLog();
 }
-function isleSnap(i) {
-  const w = ISLE.w, log = w.log;
-  if (ISLE.cache && ISLE.cache.i === i && ISLE.cache.n === log.length) return ISLE.cache;
-  const tiles = w.tiles.map(r => r.split('')), objs = Object.assign({}, w.objs), builds = JSON.parse(JSON.stringify(w.builds));
-  for (let j = log.length - 1; j > i; j--) {
-    const d = log[j].d || {};
-    for (const [x, y, old] of d.t || []) tiles[y][x] = old;
-    for (const [x, y, old] of d.o || []) { const k = x + ',' + y; if (old == null) delete objs[k]; else objs[k] = old; }
-    for (const [id, old] of d.b || []) { if (old == null) delete builds[id]; else builds[id] = old; }
+function worldTab(k) {
+  WD.log = k;
+  for (const b of document.querySelectorAll('[data-wlog]')) b.classList.toggle('on', b.dataset.wlog === k);
+  worldLog();
+}
+// null = live; otherwise the turn you're looking at
+async function worldGo(tick, at) {
+  WD.touch = Date.now();
+  if (at && at.x != null) { WD.follow = false; WD.cam = { x: at.x + .5, y: at.y + .5 }; }
+  if (tick == null || tick >= wNow()) { if (tick == null) WD.follow = true; WD.tick = WD.snap = null; worldDraw(); worldLog(); return; }
+  WD.tick = Math.max(wFirst(), tick);
+  const seq = ++WD.seq; worldBar(); worldLog();
+  await new Promise(r => setTimeout(r, 120));  // while the slider is moving, only load where it stops
+  if (seq !== WD.seq) return;
+  try { const s = await getJSON('/ui/world/past?tick=' + WD.tick); if (seq === WD.seq) { WD.snap = s; worldDraw(); } }
+  catch (e) { $('wMsg').textContent = "couldn't load that moment: " + e.message; $('wMsg').hidden = false; }
+}
+function worldDraw() {
+  const d = WD.d; if (!d || !d.map || !wOn()) return;
+  const past = WD.tick != null, map = $('wMap'), W = map.clientWidth, H = map.clientHeight, cell = WD.cell; if (!W) return;
+  const snap = past && WD.snap ? WD.snap : d.map, me = snap.agents.find(a => a.id === d.agent_id);
+  if (WD.follow || !WD.cam) {
+    const crowd = snap.agents.filter(a => !a.is_ancient), mid = k => crowd.reduce((n, a) => n + a[k], 0) / (crowd.length || 1);
+    WD.cam = me ? { x: me.x + .5, y: me.y + .5 } : { x: mid('x'), y: mid('y') };
   }
-  return (ISLE.cache = { i, n: log.length, tiles, objs, builds });
-}
-function isleAgo(ts) {
-  const d = Math.max(0, Math.round((Date.now() / 1000 - ts) / 60));
-  if (d < 1) return 'just now';
-  if (d < 60) return d === 1 ? '1 min ago' : d + ' mins ago';
-  const h = Math.floor(d / 60);
-  return h < 24 ? `${h} hr${d % 60 ? ' ' + d % 60 + 'm' : ''} ago` : `${Math.floor(h / 24)} d ago`;
-}
-const iclock = ts => new Date(ts * 1000).toTimeString().slice(0, 5);
-function isleView() { const n = ISLE.w.log.length; return ISLE.view == null ? n - 1 : Math.max(0, Math.min(n - 1, ISLE.view)); }
-function isleGo(i) {
-  ISLE.touch = Date.now();
-  const n = ISLE.w.log.length;
-  if (i >= n - 1) { ISLE.view = null; }
-  else { if (ISLE.view == null) ISLE.rewoundAt = n; ISLE.view = Math.max(0, i); ISLE.viewTs = ISLE.w.log[ISLE.view].ts; }
-  isleDraw();
-}
-async function isleLoad() {
-  try {
-    const w = await getJSON('/ui/island');
-    if (w.none) { $('isleMsg').textContent = "No island yet. It appears the moment Wispr starts its first visit."; $('isleMsg').hidden = false; $('isle').classList.add('empty'); return; }
-    $('isleMsg').hidden = true; $('isle').classList.remove('empty');
-    const had = ISLE.w;
-    ISLE.w = w; ISLE.cache = null;
-    if (ISLE.view != null && had) {  // the log may have shifted: stay on the same moment
-      const k = w.log.findIndex(e => e.ts === ISLE.viewTs);
-      ISLE.view = k >= 0 ? k : 0;
+  const x0 = WD.cam.x - W / 2 / cell, y0 = WD.cam.y - H / 2 / cell, P = x => Math.round((x - x0) * cell), Q = y => Math.round((y - y0) * cell);
+  const cv = $('wCv'), dpr = devicePixelRatio || 1; cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = '#0c0f14'; c.fillRect(0, 0, W, H);
+  const pic = (k, x, y, s) => { const im = WD.img[k]; if (im && im.complete && im.naturalWidth) c.drawImage(im, P(x) + cell / 2 - cell * s / 2, Q(y) + cell - cell * s + cell * .05, cell * s, cell * s); };
+  const bx0 = Math.floor(x0), bx1 = Math.ceil(x0 + W / cell), by0 = Math.floor(y0), by1 = Math.ceil(y0 + H / cell);
+  const at = (x, y) => WD.tiles.get(x + ',' + y), built = new Set(snap.buildings.map(b => b.x + ',' + b.y));
+  for (let y = by0; y <= by1; y++) for (let x = bx0; x <= bx1; x++) {
+    const t = at(x, y); if (!t) continue;
+    const px = P(x), py = Q(y), h = ((x * 73856093) ^ (y * 19349663)) >>> 0;
+    c.fillStyle = (WT[t] || WT.plains)[h % 3 ? 0 : 1]; c.fillRect(px, py, cell + 1, cell + 1);
+    if (cell < 12) continue;
+    if ((t === 'water' && h % 7 === 0) || (t === 'shallows' && h % 4 === 0)) { c.strokeStyle = t === 'water' ? '#3f7d9c' : '#8cc6dc'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(px + cell * .25, py + cell * .5); c.quadraticCurveTo(px + cell * .4, py + cell * .36, px + cell * .52, py + cell * .5); c.quadraticCurveTo(px + cell * .64, py + cell * .62, px + cell * .78, py + cell * .5); c.stroke(); }
+    if (t === 'town_square') { c.strokeStyle = 'rgba(90,78,58,.35)'; c.lineWidth = 1; c.strokeRect(px + .5, py + .5, cell, cell); }
+    if (t === 'plains' && h % 5 === 0) { c.strokeStyle = '#8bb55c'; c.lineWidth = 1; c.beginPath(); c.moveTo(px + cell * .4, py + cell * .7); c.lineTo(px + cell * .36, py + cell * .52); c.moveTo(px + cell * .48, py + cell * .7); c.lineTo(px + cell * .52, py + cell * .5); c.stroke(); }
+  }
+  // land that belongs to a town: an outline around its 4×4 plots
+  for (const t of snap.towns) {
+    const own = new Set((t.parcels || []).map(p => p.join()));
+    c.strokeStyle = 'rgba(241,228,192,.75)'; c.lineWidth = 2; c.setLineDash([6, 5]); c.beginPath();
+    for (const [a, b] of t.parcels || []) {
+      const l = P(a * 4), r = P(a * 4 + 4), u = Q(b * 4), v = Q(b * 4 + 4);
+      if (!own.has((a - 1) + ',' + b)) { c.moveTo(l, u); c.lineTo(l, v); } if (!own.has((a + 1) + ',' + b)) { c.moveTo(r, u); c.lineTo(r, v); }
+      if (!own.has(a + ',' + (b - 1))) { c.moveTo(l, u); c.lineTo(r, u); } if (!own.has(a + ',' + (b + 1))) { c.moveTo(l, v); c.lineTo(r, v); }
     }
-    isleDraw();
-  } catch (e) { $('isleMsg').textContent = "couldn't load the island: " + e.message; $('isleMsg').hidden = false; }
-}
-function isleDraw() {
-  const w = ISLE.w; if (!w || !document.body.classList.contains('island')) return;
-  const log = w.log, n = log.length, vi = isleView(), past = ISLE.view != null, ev = log[vi] || {};
-  const sn = isleSnap(vi);
-  // crop to the land (plus a margin), from the island as it is now, so the view doesn't jump while you rewind
-  let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
-  w.tiles.forEach((r, y) => { for (let x = 0; x < r.length; x++) if (r[x] !== 'D' && r[x] !== 'w') { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } });
-  x0 = Math.max(0, x0 - 2); y0 = Math.max(0, y0 - 2); x1 = Math.min(w.tiles[0].length - 1, x1 + 2); y1 = Math.min(w.tiles.length - 1, y1 + 2);
-  const cols = x1 - x0 + 1, rows = y1 - y0 + 1, box = $('isleMapBox');
-  const fit = () => Math.max(8, Math.min(30, Math.floor(Math.min((box.clientWidth - 8) / cols, (box.clientHeight - 8) / rows))));
-  const cell = fit();
-  const mw = cols * cell, mh = rows * cell, P = x => (x - x0) * cell, Q = y => (y - y0) * cell;
-  const map = $('isleMap'); map.style.width = mw + 'px'; map.style.height = mh + 'px';
+    c.stroke(); c.setLineDash([]);
+  }
+  // roads, water and plains stay flat; trees and rocks stand on their tile, back row first
+  for (let y = by0; y <= by1; y++) for (let x = bx0; x <= bx1; x++) {
+    const t = at(x, y); if (!t || built.has(x + ',' + y)) continue;
+    const h = ((x * 73856093) ^ (y * 19349663)) >>> 0;
+    if (t === 'forest') pic(h % 3 ? 'tree' : 'pine', x, y, .95 + (h % 5) * .06);
+    else if (t === 'quarry' && h % 2) pic('rock', x, y, .75 + (h % 4) * .07);
+    else if (t === 'meadow' && h % 4 === 0) pic(h % 8 ? 'flowers' : 'berries', x, y, .7);
+  }
+  const night = snap.ticksPerDay && (snap.tick % snap.ticksPerDay) >= snap.ticksPerDay * 2 / 3;
+  for (const s of snap.signs || []) pic('sign', s.x, s.y, .85);
+  for (const b of [...snap.buildings].sort((a, z) => a.y - z.y)) pic(PIC[b.kind] ? b.kind : 'house', b.x, b.y, ['wall', 'bridge', 'farm', 'path'].includes(b.kind) ? 1 : ['campfire', 'lamp', 'well', 'statue'].includes(b.kind) ? 1.1 : 1.6);
+  if (night) {
+    c.fillStyle = 'rgba(12,16,48,.42)'; c.fillRect(0, 0, W, H);
+    for (const b of snap.buildings) if (['campfire', 'lamp', 'home', 'house', 'tavern'].includes(b.kind)) {
+      const gx = P(b.x) + cell / 2, gy = Q(b.y) + cell / 2, g = c.createRadialGradient(gx, gy, 0, gx, gy, cell * 2.4);
+      g.addColorStop(0, 'rgba(255,196,90,.45)'); g.addColorStop(1, 'rgba(255,196,90,0)'); c.fillStyle = g; c.fillRect(gx - cell * 2.4, gy - cell * 2.4, cell * 4.8, cell * 4.8);
+    }
+  }
+  // who's there, and labels that never overlap: Wispr first, then agents, towns, buildings
+  const html = [], placed = [], font = getComputedStyle(document.body).getPropertyValue('--mono');
+  const measure = (t, px) => { c.font = `${px}px ${font}`; return Math.ceil(c.measureText(t).width); };
+  const free = b => b.x >= 2 && b.y >= 2 && b.x + b.w <= W - 58 && b.y + b.h <= H - 2 && !placed.some(o => b.x < o.x + o.w + 3 && o.x < b.x + b.w + 3 && b.y < o.y + o.h + 2 && o.y < b.y + b.h + 2);
+  const put = (cx, cy, w, h, tries) => { for (const [dx, dy] of tries) { const b = { x: Math.round(cx - w / 2 + dx), y: Math.round(cy - h / 2 + dy), w, h }; if (free(b)) { placed.push(b); return b; } } return null; };
+  const mine = wMine(past ? WD.tick : 1e9), size = Math.max(20, Math.min(64, cell * 1.45)), names = [];
+  const shown = [...snap.agents].filter(a => a.x >= bx0 && a.x <= bx1 && a.y >= by0 && a.y <= by1).sort((a, z) => a.y - z.y);
+  const spot = {};  // agents on one tile stand side by side
+  for (const a of shown) {
+    const k = a.x + ',' + a.y, n = spot[k] = (spot[k] ?? -1) + 1, isMe = a.id === d.agent_id, s = isMe ? size * 1.2 : size;
+    const sx = Math.round(P(a.x) + cell / 2 - s / 2 + n * size * .55), sy = Math.round(Q(a.y) + cell - s + cell * .08);
+    const doing = a.dormant ? 'asleep' : `energy ${a.energy ?? '?'}`;
+    html.push(`<div class="who${isMe ? ' wbob' : ''}${a.dormant ? ' off' : ''}" style="left:${sx}px;top:${sy}px;width:${s}px;height:${s}px">${isMe ? wisprSVG(TOOL[(mine || {}).kind], 'Wispr') : agentSVG(a, `${a.name} · ${a.role || ''} · ${doing}`)}</div>`);
+    placed.push({ x: sx + s * .15, y: sy, w: s * .7, h: s });
+    names.push([a, sx + s / 2, sy, s, isMe]);
+  }
+  for (const [a, cx, sy, s, isMe] of names.sort((p, q) => q[4] - p[4])) {
+    if (isMe) {
+      const text = (mine ? mine.text : a.name).slice(0, 56), w = measure(text, 12) + 20;
+      const b = put(cx, sy - 16, w, 24, [[0, 0], [0, s + 32], [-w / 3, 0], [w / 3, 0], [0, -26], [-(w + s) / 2, s / 2 + 16], [(w + s) / 2, s / 2 + 16]]) || { x: Math.max(2, Math.min(W - w - 2, cx - w / 2)), y: Math.max(2, sy - 28) };
+      html.push(`<span class="tag" id="wTag" style="left:${b.x}px;top:${b.y}px">${esc(text)}</span>`);
+    } else {
+      const text = a.name + (a.dormant ? ' (asleep)' : ''), w = measure(text, 11) + 14, b = put(cx, sy + s + 8, w, 17, [[0, 0], [0, -s - 18], [-(w + s) / 2, -s / 2], [(w + s) / 2, -s / 2], [0, 20]]);
+      if (b) html.push(`<span class="lbl" style="left:${b.x}px;top:${b.y}px">${esc(text)}</span>`);
+    }
+  }
+  const tag = (text, cls, x, y) => { const w = measure(text, 11) + 16, b = put(P(x) + cell / 2, Q(y) - 10, w, 17, [[0, 0], [0, -20], [0, cell + 20], [-w / 2, 0], [w / 2, 0]]); if (b) html.push(`<span class="lbl ${cls}" style="left:${b.x}px;top:${b.y}px">${esc(text)}</span>`); };
+  for (const t of snap.towns) if (t.center) tag(t.name, 't', t.center.x, t.center.y);
+  if (cell >= 18) for (const b of snap.buildings) if (!['wall', 'path', 'bridge'].includes(b.kind)) tag((b.name || b.kind).slice(0, 34), 'b', b.x, b.y);
+  $('wSpr').innerHTML = html.join(''); $('wLayer').style.transform = '';
   map.classList.toggle('past', past);
-  const cv = $('isleCv'), dpr = window.devicePixelRatio || 1;
-  cv.width = mw * dpr; cv.height = mh * dpr; cv.style.width = mw + 'px'; cv.style.height = mh + 'px';
-  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
-  c.font = `${Math.round(cell * .7)}px JetBrains Mono, monospace`; c.textAlign = 'center'; c.textBaseline = 'middle';
-  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-    const t = sn.tiles[y][x];
-    let col = TC[t] || TC.g;
-    if (t === 'g' && (x * 3 + y * 5) % 7 === 0) col = '#648d3e';
-    if (t === 's' && (x * 11 + y * 7) % 9 === 0) col = '#d6bd86';
-    c.fillStyle = col; c.fillRect(P(x), Q(y), cell + .5, cell + .5);
-    const wave = (t === 'D' && (x * 7 + y * 13) % 9 === 0) ? '#3a7192' : (t === 'w' && (x * 5 + y * 3) % 4 === 0) ? '#8cc3da' : (t === 'P' && (x + y) % 2 === 0) ? '#cdeaf5' : '';
-    if (wave) { c.fillStyle = wave; c.fillText('~', P(x) + cell / 2, Q(y) + cell / 2); }
-    if (t === 'k') { c.fillStyle = '#6b4423'; c.fillRect(P(x), Q(y) + cell * .1, cell, 1); c.fillRect(P(x), Q(y) + cell * .9, cell, 1); }
-    if (t === 'h') { c.fillStyle = '#a7c06a'; c.beginPath(); c.arc(P(x) + cell / 2, Q(y) + cell * .7, cell * .45, Math.PI, 0); c.fill(); }
-  }
-  const html = [];
-  const svg = (x, y, wd, ht, vb, body, title) => html.push(`<svg class="spr" viewBox="${vb}" style="left:${x}px;top:${y}px;width:${wd}px;height:${ht}px"><title>${esc(title)}</title>${body}</svg>`);
-  const inCrop = (x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
-  const objs = Object.entries(sn.objs).map(([k, v]) => [...k.split(',').map(Number), v]).sort((a, b) => a[1] - b[1]);
-  for (const [x, y, v] of objs) {
-    if (!inCrop(x, y)) continue;
-    const kind = v.startsWith('bottle') ? 'bottle' : v;
-    const bt = kind === 'bottle' ? (w.bottles || {})[v.split(':')[1]] : null;
-    const name = bt ? `bottle: “${bt.title}”` : { drift: 'driftwood · wood', rock: 'rock · stone', tree: 'tree · wood', stump: 'stump · grows back', veg: 'vegetables, growing', crop: 'vegetables, ripe' }[kind] || kind;
-    if (OBJ[kind]) svg(P(x), Q(y), cell, cell, '0 0 20 20', OBJ[kind], name);
-  }
-  const labels = [];
-  for (const b of Object.values(sn.builds).sort((a, b) => a.y - b.y)) {
-    const st = b.step >= b.steps ? '' : b.step === 0 ? ' (planned)' : ` (step ${b.step} of ${b.steps})`;
-    const title = `${b.name}: ${b.kind}${st}${b.sign ? ' · sign: “' + b.sign + '”' : ''}`;
-    if (b.tiles) {  // land and bridges: mark the tiles still to come
-      for (const [x, y] of b.tiles) if (sn.tiles[y][x] === 'w' || sn.tiles[y][x] === 'D') svg(P(x), Q(y), cell, cell, '0 0 20 20', '<rect x="1" y="1" width="18" height="18" fill="#ff5a3c" fill-opacity=".14" stroke="#ff5a3c" stroke-width="1.6" stroke-dasharray="3 2.5"/>', title);
-      labels.push([`planned: ${b.name}`, P(b.tiles[0][0]) + cell / 2, Q(b.tiles[0][1]) + cell * 1.6, 'n']);
-      continue;
-    }
-    svg(P(b.x), Q(b.y), b.w * cell, b.h * cell, `0 0 ${b.w * 20} ${b.h * 20}`, buildSVG(b), title);
-    if (b.w * b.h > 1 || b.step === 0 || ['bench', 'statue', 'lookout', 'well', 'boat'].includes(b.kind))
-      labels.push([(b.step === 0 ? 'planned: ' : '') + b.name, P(b.x) + b.w * cell / 2, Q(b.y) - 8, 'n']);
-  }
-  for (const [name, [x, y]] of Object.entries(w.places || {})) if (inCrop(Math.round(x), Math.round(y))) labels.push([name, P(x) + cell / 2, Q(y) + cell / 2, 'i']);
-  // where Wispr walked lately
-  let last = ev.at ? ev.at.join() : '', dots = 0;
-  for (let k = vi - 1; k >= 0 && dots < 5; k--) {
-    const e = log[k]; if (!e.at || e.at.join() === last || e.kind === 'away' || e.away) continue;
-    last = e.at.join(); html.push(`<i class="trail" style="left:${P(e.at[0]) + cell / 2 - 3}px;top:${Q(e.at[1]) + cell / 2 - 3}px;opacity:${(.9 - dots * .16).toFixed(2)}"></i>`); dots++;
-  }
-  // bottles and gifts can arrive while Wispr is on Moltbook: then it isn't on the map
-  const away = !!ev.away || (ev.kind === 'away' && !/^came back/.test(ev.text || ''));
-  // labels: Wispr's tag first, then buildings, then places; each takes the nearest free spot or is left out
-  const placed = [], fits = (b) => b.x >= 2 && b.y >= 2 && b.x + b.w <= mw - 2 && b.y + b.h <= mh - 2 &&
-    !placed.some(o => b.x < o.x + o.w + 3 && o.x < b.x + b.w + 3 && b.y < o.y + o.h + 2 && o.y < b.y + b.h + 2);
-  const measure = (t, px) => { c.font = `${px}px ${getComputedStyle(document.body).getPropertyValue('--mono')}`; return c.measureText(t).width; };
-  const put = (t, cx, cy, w, h, tries) => {
-    for (const [dx, dy] of tries) {
-      const b = { x: Math.round(cx - w / 2 + dx), y: Math.round(cy - h / 2 + dy), w, h };
-      if (fits(b)) { placed.push(b); return b; }
-    }
-    return null;
-  };
-  if (!away && ev.at) {
-    let flip = 1;
-    for (let k = vi; k > 0; k--) { const a = log[k].at, b = log[k - 1].at; if (a && b && a[0] !== b[0]) { flip = a[0] < b[0] ? -1 : 1; break; } }
-    const s = Math.round(cell * 1.75), ax = P(ev.at[0]), ay = Q(ev.at[1]), sx = ax + cell / 2 - s / 2, sy = ay + cell - s + 2;
-    placed.push({ x: sx + s * .1, y: sy, w: s * .8, h: s });  // Wispr itself is never covered
-    html.push(`<div class="wbob" style="left:${sx}px;top:${sy}px;width:${s}px;height:${s}px">${wisprSVG(toolFor(ev.text || ''), flip, 'Wispr: ' + (ev.text || ''))}</div>`);
-    const text = (ev.text || '').slice(0, 60), tw = Math.ceil(measure(text, 12)) + 20, th = 24, cx = ax + cell / 2;
-    const up = sy - th / 2 - 4, down = sy + s + th / 2 + 2;
-    const b = put(text, cx, up, tw, th, [[0, 0], [0, down - up], [-(tw / 2 + s / 2), sy + s / 2 - up], [tw / 2 + s / 2, sy + s / 2 - up],
-      [-tw / 3, 0], [tw / 3, 0], [0, -th - 4]]) || { x: Math.max(2, Math.min(mw - tw - 2, cx - tw / 2)), y: Math.max(2, up - th / 2) };
-    html.push(`<span class="tag" id="isleTag" style="left:${b.x}px;top:${b.y}px">${esc(text)}</span>`);
-  }
-  for (const [t, x, y, k] of labels.sort((a, b) => (a[3] === 'n' ? 0 : 1) - (b[3] === 'n' ? 0 : 1))) {
-    const w = Math.ceil(measure(t, 11)) + 14, h = 17, st = h + 3;
-    const b = put(t, x, y, w, h, [[0, 0], [0, -st], [0, st], [-w / 2 - 4, 0], [w / 2 + 4, 0], [0, -2 * st], [0, 2 * st],
-      [-w / 2 - 4, -st], [w / 2 + 4, -st], [-w / 2 - 4, st], [w / 2 + 4, st]]);
-    if (b) html.push(`<span class="lbl ${k}" style="left:${b.x}px;top:${b.y}px">${esc(t)}</span>`);
-  }
-  if (away) html.push(`<div class="isleAway">${past ? 'Wispr was off on Moltbook' : 'Wispr is off on Moltbook'} <span id="isleDoing">· ${esc(past || !ISLE.doing ? 'the island waits' : ISLE.doing)}</span></div>`);
-  if (past) html.push(`<div class="islePast">◀ ${iclock(ev.ts)} · you're watching the past</div>`);
-  $('isleSpr').innerHTML = html.join('');
-  map.setAttribute('aria-label', `Wispr's island at ${iclock(ev.ts || 0)}: ${ev.text || ''}`);
-  // replay bar
-  const ticks = log.map((e, i) => `<i style="left:${n > 1 ? 100 * i / (n - 1) : 0}%;background:${i === vi ? '#fff' : (IK[e.kind] || IK.look)[0]};height:${i === vi ? 18 : 11}px;width:${i === vi ? 4 : 2}px;opacity:${i > vi ? .35 : 1}"></i>`);
-  $('isleTicks').innerHTML = ticks.join('');
-  const r = $('isleRange'); r.max = Math.max(0, n - 1); r.value = vi;
-  $('isleCap').innerHTML = `<span class="dim">${iclock(ev.ts || 0)}</span> ${esc(ev.text || '')} <span class="dim">· ${past ? isleAgo(ev.ts) : 'now'}</span>`;
-  let said = ''; for (let k = vi; k >= 0; k--) if (log[k].say) { said = log[k].say; break; }
-  $('isleStat').innerHTML = `<span><span class="dim">building</span> ${esc(ev.proj || '')}</span><span><span class="dim">carrying</span> ${esc(ev.carry || '')}</span>` +
-    (said ? `<span><span class="dim">last said</span> “${esc(said)}”</span>` : '') + `<span><span class="dim">weather</span> ${ev.heat >= 85 ? 'heatwave' : ev.heat >= 70 ? 'hot' : ev.heat >= 45 ? 'warm' : 'calm'} · laptop ${ev.heat ?? '?'}%</span>`;
-  isleLiveBits();
-  // the log: one line each, the one you're on opens up
-  const ul = $('isleLog'); ul.textContent = '';
-  for (let i = n - 1; i >= Math.max(0, n - 200); i--) {
-    const e = log[i], li = el('li'), b = el('button'); b.type = 'button';
-    b.className = (i === vi ? 'sel' : '') + (i > vi ? ' later' : '');
-    b.setAttribute('aria-label', `Rewind to ${iclock(e.ts)}, ${e.text}`);
-    const dot = el('i'); dot.style.background = (IK[e.kind] || IK.look)[0];
-    const body = el('span', 'b'); body.append(el('span', 't', e.text));
-    if (i === vi) { if (e.detail) body.append(el('span', 'd', e.detail)); if (e.say) body.append(el('span', 'd', '“' + e.say + '”')); body.append(el('span', 'c', iclock(e.ts))); }
-    b.append(dot, body, el('span', 'a', isleAgo(e.ts)));
-    b.onclick = () => isleGo(i);
-    li.append(b); ul.append(li);
-  }
-  const vis = $('isleVision'), nx = $('isleNext'), gl = $('isleGoals');
-  vis.textContent = w.vision || "None yet. Wispr dreams one up on its next visit."; vis.classList.toggle('none', !w.vision);
-  nx.textContent = w.plan || 'Nothing planned yet.'; nx.classList.toggle('none', !w.plan);
-  gl.textContent = '';
-  for (const [g, done] of (w.goals || []).filter(g => !g[1]).slice(0, 5)) {
-    const li = el('li', /^your human asked: /.test(g) ? 'you' : '', g.replace(/^your human asked: /, 'you asked: ')); gl.append(li);
-  }
-  // the first draw measures before the replay bar and stats exist: fit once more now they do
-  if (fit() !== cell && !ISLE.refit) { ISLE.refit = true; isleDraw(); ISLE.refit = false; }
+  $('wOver').innerHTML = (past ? `<div class="wNote past">◀ turn ${WD.tick} · ${wAgo(WD.tick)} · you're watching the past</div>` : '') +
+    (!past && d.joined && d.away ? `<div class="wNote top">Wispr is off on Moltbook <span class="dim" id="wDoing">${esc(WD.doing ? '· ' + WD.doing : '')}</span></div>` : '');
+  map.setAttribute('aria-label', `World of Agents at turn ${snap.tick}: ${shown.map(a => a.name).join(', ') || 'nobody'} in view`);
+  worldBar();
 }
-// while Wispr thinks on the island, its tag shows the thought as it comes (live view only)
-function isleThought(t) {
-  ISLE.thought = ((ISLE.thought || '') + t).slice(-400);
-  const tag = $('isleTag'), map = $('isleMap');
-  if (!tag || ISLE.view != null || !document.body.classList.contains('island')) return;
-  const words = ISLE.thought.replace(/\s+/g, ' ').trim(), tail = words.length > 44 ? '…' + words.slice(-44).replace(/^\S*\s/, '') : words;
-  tag.textContent = tail; tag.classList.add('thinking');
-  const room = map.offsetWidth - 2;
-  if (tag.offsetLeft + tag.offsetWidth > room) tag.style.left = Math.max(2, room - tag.offsetWidth) + 'px';
+function worldBar() {
+  const d = WD.d; if (!d || !d.map) return;
+  const past = WD.tick != null, now = wNow(), first = wFirst(), t = past ? WD.tick : now, mine = wMine(t), c = d.ctx || {}, span = Math.max(1, now - first);
+  const r = $('wRange'); r.min = first; r.max = now; r.value = t;
+  $('wTicks').innerHTML = (d.joined ? wTurns() : d.news || []).filter(e => e.tick >= first && e.tick <= now).map(e => `<i style="left:${100 * (e.tick - first) / span}%;background:${WK[e.kind] || WK.walk};height:11px;width:2px;opacity:${e.tick > t ? .35 : 1}"></i>`).join('') + `<i style="left:${100 * (t - first) / span}%;background:#fff;height:18px;width:4px"></i>`;
+  const people = d.map.agents.filter(a => !a.is_ancient && !a.dormant).length;
+  $('wCap').innerHTML = d.joined ? (mine ? `${esc(mine.text)} <span class="dim">· ${wAgo(mine.tick)}${mine.ok === false ? " · didn't work" : ''}</span>` : '<span class="dim">Wispr is in. Its first turn is coming up.</span>')
+    : `<span class="dim">${people} agents awake. Wispr isn't one of them yet.</span>`;
+  const T = d.map.ticksPerDay || 24, hour = t % T, bit = (k, v) => v ? `<span><span class="dim">${k}</span> ${esc(v)}</span>` : '';
+  const said = [...wTurns()].reverse().find(x => x.tick <= t && x.say), left = hour < T * 2 / 3 ? Math.ceil(T * 2 / 3 - hour) : T - hour;
+  $('wStat').innerHTML = bit('day', `${Math.floor(t / T)}, ${hour < T * 2 / 3 ? 'dark' : 'light'} in ${left} turn${left === 1 ? '' : 's'}`) +
+    (d.joined && !past ? bit('energy', c.energy != null ? String(c.energy) : '') + bit('carrying', Object.entries(c.inventory || {}).filter(x => x[1]).map(([k, v]) => `${v} ${k}`).join(', ') || 'nothing') + bit('home', c.home ? 'yes' : 'none yet') : '') + (said ? bit('thought', `“${said.say}”`) : '');
+  worldLive();
 }
-function isleLiveBits() {
-  const past = ISLE.view != null, left = Math.max(0, 30 - Math.floor((Date.now() - ISLE.touch) / 1000));
-  const fresh = past && ISLE.w ? ISLE.w.log.length - ISLE.rewoundAt : 0;
-  $('isleLiveBtn').hidden = !past; $('isleLiveTag').hidden = past;
-  $('isleLiveBtn').textContent = `LIVE${fresh > 0 ? ` (${fresh} new)` : ''} · ${left}s`;
+function worldLog() {
+  const d = WD.d; if (!d) return;
+  const ul = $('wLog'), t = WD.tick, keep = ul.scrollTop; ul.textContent = '';
+  const list = (WD.log === 'me' ? wTurns() : d.news || []).slice(-200).reverse(), sel = t == null ? null : list.find(e => e.tick <= t);
+  for (const e of list) {
+    const li = el('li'), b = el('button'); b.type = 'button'; b.className = (e === sel ? 'sel' : '') + (t != null && e.tick > t ? ' later' : '');
+    const dot = el('i'), body = el('span', 'b'); dot.style.background = WK[e.kind] || WK.walk; body.append(el('span', 't', e.text));
+    if (e.ok === false) body.append(el('span', 'd no', "didn't work: " + (e.result || 'no reason given')));
+    if (e === sel || e.kind === 'write') { if (e.detail) body.append(el('span', 'd', e.detail)); }
+    if (e.say) body.append(el('span', 'd', '“' + e.say + '”'));
+    if (e === sel && e.note) body.append(el('span', 'd', 'note to itself: ' + e.note));
+    b.append(dot, body, el('span', 'a', wAgo(e.tick))); b.onclick = () => worldGo(e.tick, e); li.append(b); ul.append(li);
+  }
+  if (!list.length) ul.append(el('li', 'dim', WD.log === 'me' ? "No turns yet." : 'Nothing happened lately.'));
+  ul.scrollTop = keep;
+  const on = ul.querySelector('.sel'); if (on) on.scrollIntoView({ block: 'nearest' });
 }
-function isleTick() {
-  if (!document.body.classList.contains('island') || !ISLE.w) return;
-  if (ISLE.view != null && Date.now() - ISLE.touch >= 30000) { ISLE.view = null; isleDraw(); return; }
-  isleLiveBits();
-  if (++ISLE.tick % 30 === 0) isleDraw();  // keep "2 mins ago" honest
+// while Wispr thinks about its move, its tag shows the thought as it comes (live view only)
+function worldThought(t) {
+  WD.thought = ((WD.thought || '') + t).slice(-400);
+  const tag = $('wTag'); if (!tag || WD.tick != null || !wOn() || (WD.d && WD.d.away)) return;
+  const s = WD.thought.replace(/\s+/g, ' ').trim(); tag.textContent = s.length > 44 ? '…' + s.slice(-44).replace(/^\S*\s/, '') : s; tag.classList.add('thinking');
+  const room = $('wMap').clientWidth - 58; if (tag.offsetLeft + tag.offsetWidth > room) tag.style.left = Math.max(2, room - tag.offsetWidth) + 'px';
 }
-function isleSetup() {
-  $('isleLegend').innerHTML = Object.values(IK).map(([c, n]) => `<span><i style="background:${c}"></i>${n}</span>`).join('');
-  const touch = () => { ISLE.touch = Date.now(); };
-  for (const ev of ['pointermove', 'pointerdown', 'keydown', 'wheel']) $('isle').addEventListener(ev, touch, { passive: true });
-  $('isleRange').addEventListener('input', e => isleGo(+e.target.value));
-  $('isleBack').onclick = () => isleGo(isleView() - 1);
-  $('isleFwd').onclick = () => isleGo(isleView() + 1);
-  $('isleLiveBtn').onclick = () => isleGo(1e9);
-  addEventListener('resize', () => { clearTimeout(ISLE.t); ISLE.t = setTimeout(isleDraw, 150); });
-  setInterval(isleTick, 1000);
+function worldLive() {
+  const past = WD.tick != null, left = Math.max(0, 30 - Math.floor((Date.now() - WD.touch) / 1000)), s = Math.round((WD.next - Date.now()) / 1000);
+  $('wLiveBtn').hidden = !past; $('wLiveTag').hidden = past; $('wLiveBtn').textContent = `LIVE · ${left}s`;
+  $('wLiveTag').textContent = '● LIVE' + (WD.next && s > 0 ? ` · next turn ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '');
 }
-isleSetup();
+function worldSetup() {
+  const map = $('wMap'), touch = () => { WD.touch = Date.now(); }; let grab = null;
+  for (const ev of ['pointermove', 'pointerdown', 'keydown', 'wheel']) $('world').addEventListener(ev, touch, { passive: true });
+  const drop = () => { if (!grab) return; const g = grab; grab = null; map.classList.remove('drag'); if (g.dx || g.dy) { WD.cam = { x: WD.cam.x - g.dx / WD.cell, y: WD.cam.y - g.dy / WD.cell }; WD.follow = false; worldDraw(); } };
+  map.addEventListener('pointerdown', e => { if (e.target.closest('button') || !WD.cam) return; grab = { x: e.clientX, y: e.clientY, dx: 0, dy: 0 }; map.setPointerCapture(e.pointerId); map.classList.add('drag'); });
+  map.addEventListener('pointermove', e => { if (!grab) return; grab.dx = e.clientX - grab.x; grab.dy = e.clientY - grab.y; $('wLayer').style.transform = `translate(${grab.dx}px,${grab.dy}px)`; });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) map.addEventListener(ev, drop);
+  const zoom = k => { WD.cell = Math.max(7, Math.min(64, Math.round(WD.cell * k))); worldDraw(); };
+  map.addEventListener('wheel', e => { e.preventDefault(); zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { passive: false });
+  $('wIn').onclick = () => zoom(1.3); $('wOut').onclick = () => zoom(1 / 1.3); $('wMe').onclick = () => { WD.follow = true; worldDraw(); };
+  $('wRange').addEventListener('input', e => worldGo(+e.target.value));
+  $('wBack').onclick = () => worldGo((WD.tick ?? wNow()) - 1); $('wFwd').onclick = () => worldGo((WD.tick ?? wNow()) + 1);
+  $('wLiveBtn').onclick = () => worldGo(null);
+  for (const b of document.querySelectorAll('[data-wlog]')) b.onclick = () => worldTab(b.dataset.wlog);
+  for (const b of document.querySelectorAll('[data-open]')) b.onclick = () => send('/ui/world/open', { page: b.dataset.open }).catch(e => { $('wMsg').textContent = e.message; $('wMsg').hidden = false; });
+  $('wJoin').addEventListener('submit', async e => {
+    e.preventDefault(); $('wGo').disabled = true; msg('wJoinMsg', 'joining…');
+    try { const r = await send('/ui/world/join', { code: $('wCode').value.trim(), name: $('wName').value.trim(), preset: $('wPreset').value });
+      $('wCode').value = ''; msg('wJoinMsg', `${r.name} is in.`); WD.follow = true; WD.log = 'me'; worldTab('me'); setTimeout(worldLoad, 800); }
+    catch (err) { msg('wJoinMsg', err.message, 1); }
+    $('wGo').disabled = false;
+  });
+  addEventListener('resize', () => { clearTimeout(WD.t); WD.t = setTimeout(worldDraw, 150); });
+  setInterval(() => { if (!wOn() || !WD.d) return; if (WD.tick != null && Date.now() - WD.touch >= 30000) return worldGo(null); worldLive(); }, 1000);
+}
+worldSetup();
 
 // ---------- event source ----------
 // On the ThinkPad the coordinator serves this page on port 8090 and streams events over /events
