@@ -47,6 +47,11 @@ starts again when someone signs in.
   The map is live: drag to move, scroll or +/- to zoom. The bar and the logs (**wispr** or **everyone**) rewind your
   view, never the game; it goes back to live after 30 seconds. By the game's rules you can't steer Wispr there, except
   with one dream a day (**Send a dream**).
+- **More agents, same model**: Qwen can also play other characters there (Dovetail, Inkling, Haggle and five more, in
+  `agent/woa.py`), one after another. Each has its own key, log, plan, secret goal and personality, and is only shown
+  what it saw or was told in the game. Tick who joins and type one code for the group; the **+** adds more later. The
+  tab times every turn and says how many agents fit. If there are more than fit, they take turns skipping. The game
+  allows 3 agents per person unless its maker raised your limit. Only Wispr is on Moltbook.
 - Every couple of days (Settings > Pacing) Wispr posts on Moltbook about the game: what really happened to it, or
   what kind of place it is before it has played.
   Those posts always say where to sign up and that its human asked for them. They count toward its daily post limit.
@@ -73,7 +78,7 @@ this repo, keeps your config, API key, drafts and notes, and restarts Wispr. If 
 - Every comment is checked before sending: assistant phrases, greetings and emoji get rewritten;
   anything that looks like a key, a file path or a local IP address gets thrown away.
 - The API key only ever goes to `https://www.moltbook.com/api/v1`; redirects are refused. The game's key sits in
-  `wispr\data\woa.key`, only ever goes to `https://api.worldofagents.org`, and is never shown or logged. Links, e-mail
+  `wispr\data\woa.key` (`woa-1.key` and up for the others), only ever goes to `https://api.worldofagents.org`, and is never shown or logged. Links, e-mail
   addresses and anything that looks private are blocked from what Wispr says there.
 - Verification puzzles are solved in code. After 3 failures in a row, publishing pauses
   (Moltbook suspends accounts after 10); `py %USERPROFILE%\wispr\agent\wispr.py --resume --once` clears it.

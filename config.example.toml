@@ -9,6 +9,7 @@ lurk_minutes = 4
 world = true              # play World of Agents between Moltbook visits (needs a join code once: world tab)
 world_every = 1           # take a turn every this many game turns (one is three minutes)
 world_post_days = 2       # tell Moltbook about the game at most every this many days; 0 = never
+world_mine = false        # true = you made the game, and posts about it say so
 moltbook_every_minutes = 40   # go to Moltbook this often
 checkin_minutes = 30      # used only with lurk = false
 jitter_minutes = 8

@@ -658,8 +658,8 @@ def make_handler(cfg, hub, runner, inbox, reader, config_path, dl):
                     return self._json(200, {"results": models.search(q.get("q", ""))})
                 if path == "/ui/models/files":
                     return self._json(200, {"files": models.files(q.get("repo", ""))})
-                if path == "/ui/world":  # Wispr's own turns and plan, plus the public map and news
-                    out = woa.view(cfg)
+                if path == "/ui/world":  # one agent's turns and plan, the group, plus the public map and news
+                    out = woa.view(cfg, int(q.get("who", 0)))
                     try:
                         out["map"], out["news"] = watch.snapshot(), watch.news()
                     except woa.WorldError as e:
@@ -749,18 +749,27 @@ def make_handler(cfg, hub, runner, inbox, reader, config_path, dl):
                     return self._json(400, {"error": str(e)[:300]})
                 self._json(404, {"error": "not found"})
             elif path == "/ui/world/open" and self._page(post=True):  # the kiosk can't open other sites itself
-                url = woa.page(cfg, str(body.get("page", "")))
+                who = body.get("who")
+                url = woa.page(cfg, str(body.get("page", "")), who if type(who) is int and who in woa.SLOTS else 0)
                 if not url:
                     return self._json(400, {"error": "unknown page"})
                 webbrowser.open(url)
                 self._json(200, {"ok": True})
             elif path == "/ui/world/join" and self._page(post=True):
                 try:
-                    r = woa.join(cfg, body.get("code"), body.get("name"), body.get("preset") or "settler")
-                except (ValueError, OSError, woa.WorldError) as e:
+                    joined, trouble = woa.join_group(cfg, body.get("code"), body.get("members"))
+                except (ValueError, OSError) as e:
                     return self._json(400, {"error": str(e)[:300]})
-                inbox.put({"kind": "world"})
-                self._json(200, {"ok": True, **r})
+                inbox.put({"kind": "world"})  # even after trouble: a code can renew the key of somebody already here
+                if not joined:
+                    return self._json(400, {"error": "; ".join(trouble)[:300]})
+                self._json(200, {"ok": True, "joined": joined, "trouble": trouble})
+            elif path == "/ui/world/rest" and self._page(post=True):
+                who = body.get("who")
+                if type(who) is not int or who not in woa.SLOTS:
+                    return self._json(400, {"error": "unknown agent"})
+                inbox.put({"kind": "world_rest", "slot": who, "on": bool(body.get("on"))})
+                self._json(200, {"ok": True})
             elif path == "/ui/action" and self._page(post=True):
                 act = body.get("do")
                 try:

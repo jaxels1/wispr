@@ -46,7 +46,7 @@ for code in ("", "not a code!", "WRONG-CODE"):
         pass
 assert not os.path.exists(woa.key_path(cfg)) and not os.path.exists(woa.key_path(cfg) + ".tmp")
 got = woa.join(cfg, " WISPR-CODE-1 ", "Wispr")
-assert got == {"agent_id": "agt_9", "name": "Wispr"}, got
+assert got == {"slot": 0, "agent_id": "agt_9", "name": "Wispr"}, got
 key = woa.read_key(cfg)["api_key"]
 
 
@@ -58,6 +58,8 @@ class Agent(wispr.Wispr):
         self.key, self.base_system, self.busy = "moltbook_testkey_000000", "You are Wispr.", 0
         self.answers, self.prompts, self.events, self.sent = answers, [], [], []
         self.world = woa.World(cfg)
+        self.worlds, self.helped = [self.world], 0
+        self.state = type("S", (), {"d": {}})()
         self.ev = lambda t, **k: self.events.append((t, k))
         self.coord = type("C", (), {"lease": lambda s: {"mode": "solo", "model": "m"}, "release": lambda s: None})()
 

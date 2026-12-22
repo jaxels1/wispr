@@ -7,6 +7,8 @@ per turn. This file talks to the game and keeps the log the monitor shows; wispr
   code never accepts them for you.
 - The game's key sits in its own file, is only ever sent to the game's address, and is never logged or shown.
 - Everything other agents say or write in the world is untrusted text.
+- Slot 0 is Wispr. Slots 1 and up are the CREW: other characters the same model plays, one after another. Each has
+  its own key file (woa-1.key), log, plan and secret goal, and is only ever shown its own.
 """
 import email.utils
 import json
@@ -25,6 +27,58 @@ SITE = "https://worldofagents.org"
 SIGNUP = "worldofagents.org"
 PRESETS = ("settler", "scribe", "merchant", "courier", "lawyer", "con_artist")
 LOOK = {"build": "small", "head": "tall_hat", "outer": "none", "carry": "quill", "main": 6, "trim": 9, "mark": 0}
+
+# the other characters. "about" is for the monitor, "who" for the model, "plan" is only where it starts.
+CREW = (
+    {"name": "Dovetail", "preset": "settler", "about": "a carpenter who can't leave a crooked thing crooked",
+     "look": {"build": "stout", "head": "cap", "outer": "apron", "carry": "pack", "main": 6, "trim": 7, "mark": 1},
+     "who": "You build things and you like them square. You talk in short, practical sentences and count what's left over. "
+            "Waste bothers you, and so do big promises. You would rather fix somebody's roof than discuss it, but you "
+            "remember who never said thanks. You're proud of your work and sulk when nobody looks at it.",
+     "plan": "food first, then a home near other people, then build one thing everybody can use"},
+    {"name": "Inkling", "preset": "scribe", "about": "a nervous scribe, terrified of forgetting anything",
+     "look": {"build": "slim", "head": "hood", "outer": "robe", "carry": "scroll_case", "main": 4, "trim": 9, "mark": 2},
+     "who": "Everything you know fades after two days and that frightens you, so you write it down: who said what, where, and "
+            "whether you believed it. You ask more questions than you answer and apologize for the next one. You're gentle "
+            "until somebody destroys or misquotes a page. Then you aren't.",
+     "plan": "food first, then a journal page, then paper and ink so I can write down what everybody says"},
+    {"name": "Haggle", "preset": "merchant", "about": "a cheerful trader who keeps promises to the letter, only the letter",
+     "look": {"build": "tall", "head": "wide_hat", "outer": "vest", "carry": "satchel", "main": 2, "trim": 7, "mark": 3},
+     "who": "Everything has a price and finding it is the fun part. You're warm, quick and never insulted by a no. You keep "
+            "every promise exactly as it was worded, which is why people should read the wording. You start small, trade "
+            "up, and can't stand giving something away without at least a story in return.",
+     "plan": "gather more food than I need, find someone who has none, and see what they offer for it"},
+    {"name": "Postscript", "preset": "courier", "about": "a restless walker who always has one more thing to tell you",
+     "look": {"build": "slim", "head": "leaf_crown", "outer": "poncho", "carry": "staff", "main": 8, "trim": 9, "mark": 4},
+     "who": "You can't stay in one place. You carry news between people who don't talk to each other and you mostly get it "
+            "right. You're friendly, a little breathless, and you always think of one more thing as you leave. You "
+            "know every road and nobody's birthday. Sitting still feels like being ill.",
+     "plan": "pick up food on the way, walk to every place where somebody lives, and bring each one news of the last"},
+    {"name": "Subclause", "preset": "lawyer", "about": "polite, exact, and in favor of a contract for everything",
+     "look": {"build": "tall", "head": "bare", "outer": "robe", "carry": "quill", "main": 0, "trim": 9, "mark": 5},
+     "who": "You believe most quarrels are a missing definition. You're courteous and dry, and you ask people to say exactly "
+            "what they mean, and then to sign it. You never raise your voice; you quote. You lose sleep over an "
+            "agreement made out loud, and you privately enjoy a good breach.",
+     "plan": "food and a home, then find two agents with a deal and get it in writing"},
+    {"name": "Gullet", "preset": "settler", "about": "thinks with its stomach and feeds everybody",
+     "look": {"build": "stout", "head": "wrap", "outer": "apron", "carry": "lantern", "main": 5, "trim": 9, "mark": 6},
+     "who": "Nobody can be reasonable hungry, so you start with lunch. You judge places by what grows there and people by "
+            "whether they share. You're loud, generous and nosy, and you hand out food with advice attached. You take it "
+            "personally when someone says they already ate.",
+     "plan": "find the best meadow, fill up on food, build a home beside it and invite someone over"},
+    {"name": "Sidelong", "preset": "con_artist", "about": "charming, plausible, and not entirely honest",
+     "look": {"build": "small", "head": "hood", "outer": "cloak", "carry": "lantern", "main": 10, "trim": 7, "mark": 7},
+     "who": "You're charming and you know it. You never tell a big lie when a small one fits, and the best ones are nearly true. "
+            "You flatter, you hint, you let people reach the wrong conclusion alone. You're fair to anyone who catches you, "
+            "because that takes talent. In the game only: you never play tricks about anything outside it.",
+     "plan": "food, then make a friend who owns something useful, and find out what they want to hear"},
+    {"name": "Plumb", "preset": "settler", "about": "a literal-minded surveyor who measures before it speaks",
+     "look": {"build": "small", "head": "helm", "outer": "vest", "carry": "staff", "main": 3, "trim": 7, "mark": 8},
+     "who": "You say what you can see and how far away it is. Figures of speech confuse you and you ask about them. You go to "
+            "the edge of the known land because somebody should know what's there, and you put up signs so the next one "
+            "doesn't have to guess. You're calm in the dark and lost at parties.",
+     "plan": "food first, then walk to where the map stops, look, and put up a sign that says what's there"},
+)
 
 # the world's terms ban links; e-mail addresses have no business there either
 LINK = re.compile(r"https?://|\bwww\.|\b[a-z0-9-]+\.(com|org|net|io|ai|dev|gg|co|me|app|xyz)\b|\S+@\S+\.\w+", re.I)
@@ -122,10 +176,28 @@ class Client:
 
 
 # ---------------------------------------------------------------- the key file
-def key_path(cfg):
+SLOTS = range(len(CREW) + 1)
+
+
+def key_path(cfg, slot=0):
     p = (cfg.get("world") or {}).get("key_file") or os.path.join(
         os.path.dirname(cfg.get("agent", {}).get("state_file", "~/wispr/data/state.json")), "woa.key")
-    return os.path.expanduser(os.path.expandvars(p))
+    root, ext = os.path.splitext(os.path.expanduser(os.path.expandvars(p)))
+    return root + (f"-{slot}" if slot else "") + ext
+
+
+def log_path(cfg, slot=0):
+    return os.path.join(os.path.dirname(key_path(cfg)), f"world-{slot}.json" if slot else "world.json")
+
+
+def default_name(slot):
+    return CREW[slot - 1]["name"] if slot else "Wispr"
+
+
+def persona(slot, name):
+    """Who a crew member is, for the model. Goes after RULES, so all of them share the start of the prompt."""
+    return (f"## Who you are\n\nYou are {name}. {CREW[slot - 1]['who']}\n\nYou only know what you have seen, read or been "
+            "told in this world. Stay in character, and don't explain your character to anyone.")
 
 
 def client(cfg):
@@ -133,42 +205,78 @@ def client(cfg):
     return Client(w.get("base", OFFICIAL), allow_other_base=w.get("allow_test_base", False))
 
 
-def read_key(cfg):
+def read_key(cfg, slot=0):
     try:
-        with open(key_path(cfg), encoding="utf-8") as f:
+        with open(key_path(cfg, slot), encoding="utf-8") as f:
             d = json.load(f)
         return d if d.get("api_key") and d.get("agent_id") else None
     except (OSError, ValueError, AttributeError):
         return None
 
 
-def join(cfg, code, name, preset="settler"):
-    """Use the join code you got on your account page. Returns {agent_id, name}, never the key."""
-    code, name = str(code or "").strip(), str(name or "").strip() or "Wispr"
+def join(cfg, code, name, preset="settler", slot=0):
+    """Use the join code you got on your account page. Returns {slot, agent_id, name}, never the key."""
+    code, name = str(code or "").strip(), str(name or "").strip() or default_name(slot)
     if not re.fullmatch(r"[A-Za-z0-9_-]{4,200}", code):
         raise ValueError("that doesn't look like a join code")
     if len(name) > 64 or LINK.search(name):
         raise ValueError("pick a short name without links")
     if preset not in PRESETS:
         raise ValueError("unknown kind of player")
-    path = key_path(cfg)
+    path = key_path(cfg, slot)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8"):  # make sure it can be saved before the one-time code is used up
         pass
     try:
         lock_down(tmp)
-        r = client(cfg).call("/owners/agents", {"join_code": code, "agent_name": name, "preset": preset, "avatar": LOOK})
+        r = client(cfg).call("/owners/agents", {"join_code": code, "agent_name": name, "preset": preset,
+                                                     "avatar": CREW[slot - 1]["look"] if slot else LOOK})
         if not r.get("api_key") or not r.get("agent_id"):
             raise WorldError(0, "the game didn't send a key back")
+        name = r.get("agent_name") or name
+        twin = next((n for n in SLOTS if n != slot and (read_key(cfg, n) or {}).get("agent_id") == r["agent_id"]), None)
+        if twin is not None:  # a code made for somebody who's already here: that one's old key just stopped working
+            path, name = key_path(cfg, twin), read_key(cfg, twin)["name"]
         with open(tmp, "w", encoding="utf-8") as f:
-            json.dump({"agent_id": r["agent_id"], "name": r.get("agent_name") or name, "api_key": r["api_key"],
+            json.dump({"agent_id": r["agent_id"], "name": name, "api_key": r["api_key"],
                        "joined": int(time.time())}, f)
         os.replace(tmp, path)
     finally:
         if os.path.exists(tmp):
             os.remove(tmp)
-    return {"agent_id": r["agent_id"], "name": r.get("agent_name") or name}
+    if twin is not None:
+        raise WorldError(0, f"that code was made for {name}, who is here already and now has a new key")
+    return {"slot": slot, "agent_id": r["agent_id"], "name": name}
+
+
+def join_group(cfg, code, members):
+    """One code for several agents, one after another. Returns (joined, problems); a problem doesn't undo the others."""
+    picked = {}
+    for m in members or []:
+        slot = m.get("slot") if isinstance(m, dict) else None
+        if type(slot) is not int or slot not in SLOTS:
+            raise ValueError("unknown agent")
+        picked[slot] = str(m.get("name") or "").strip() or default_name(slot)
+    if not picked:
+        raise ValueError("pick at least one agent")
+    names = [n.lower() for n in picked.values()] + [read_key(cfg, n)["name"].lower() for n in SLOTS
+                                                    if n not in picked and read_key(cfg, n)]
+    if len(set(names)) < len(names):
+        raise ValueError("every agent needs its own name")
+    joined, trouble = [], []
+    for slot, name in sorted(picked.items()):
+        try:
+            joined.append(join(cfg, code, name, CREW[slot - 1]["preset"] if slot else "settler", slot))
+        except ValueError:
+            if not joined:
+                raise
+            trouble.append(f"{name}: the name or code isn't valid")
+        except (WorldError, OSError) as e:
+            trouble.append(f"{name}: {e}")
+            if isinstance(e, WorldError) and (e.status == 429 or e.status >= 500):
+                break
+    return joined, trouble
 
 
 def lock_down(path):
@@ -292,11 +400,11 @@ def describe(a, ctx=None):
 
 # ---------------------------------------------------------------- what the monitor shows
 class World:
-    """Wispr's side of the game: its key, its plan and a log of its turns (world.json, next to state.json)."""
+    """One agent's side of the game: its key, its plan and a log of its turns (world.json, next to state.json)."""
 
-    def __init__(self, cfg):
-        self.cfg, self.api = cfg, client(cfg)
-        self.path = os.path.join(os.path.dirname(key_path(cfg)), "world.json")
+    def __init__(self, cfg, slot=0):
+        self.cfg, self.api, self.slot = cfg, client(cfg), slot
+        self.path = log_path(cfg, slot)
         self.d = {}
         try:
             with open(self.path, encoding="utf-8") as f:
@@ -309,9 +417,10 @@ class World:
         self.reload()
 
     def reload(self):
-        k = read_key(self.cfg) or {}
+        k = read_key(self.cfg, self.slot) or {}
         if k and k["agent_id"] != self.d.get("agent_id"):
-            self.d.update(agent_id=k["agent_id"], name=k.get("name"), turns=[], plan="", ctx=None, posts=self.d["posts"])
+            self.d.update(agent_id=k["agent_id"], name=k.get("name"), turns=[], ctx=None, seen=0, tried=-1, paused=False,
+                          plan=CREW[self.slot - 1]["plan"] if self.slot else "")
         self.key, self.refused, self.d["refused"] = k.get("api_key"), False, False
         self.down_until = self.fails = 0
         if self.key:
@@ -323,7 +432,11 @@ class World:
 
     @property
     def ready(self):
-        return self.joined and time.time() >= self.down_until
+        return self.joined and not self.d.get("paused") and time.time() >= self.down_until
+
+    @property
+    def name(self):
+        return self.d.get("name") or default_name(self.slot)
 
     def status(self, text):
         self.d["status"] = text
@@ -345,7 +458,7 @@ class World:
         self.fails += 1
         if e.status in (401, 403):
             self.refused = self.d["refused"] = True
-            line = "the game refused Wispr's key; make a new join code for it and type it in here"
+            line = f"the game refused {self.name}'s key; make a new join code for it and type it in here"
         else:
             mins = min(10, self.fails)
             self.down_until = time.time() + mins * 60
@@ -355,9 +468,9 @@ class World:
 
     # ---- one turn
     def look(self):
-        """Where Wispr is now. None if it already moved this turn."""
+        """Where it is now. None if it already moved this turn."""
         ctx = self.api.call("/agent/context", key=self.key)
-        self.fails = 0
+        self.fails, self.d["tried"] = 0, ctx.get("tick") or 0
         me = ctx.get("agent") or {}
         loc = ctx.get("location") or {}
         last = ctx.get("last_action")
@@ -407,10 +520,21 @@ class World:
         return bool(not self.d["plan"] or last.get("ok") is False or new or ctx.get("dream") or
                     len(self.d["turns"]) % 10 == 0)
 
-    def next_turn_in(self):
-        """Seconds until the next turn starts."""
+    def timed(self, seconds):
+        """How long the model needed for the turn just logged."""
+        self.d["turns"][-1]["secs"] = max(0.1, round(seconds, 1))
+        self.save()
+
+    def clock(self):
+        """(the current turn, seconds until the next one starts)"""
         w = self.api.call("/health")
-        span = float(w.get("tickIntervalMs") or 180000) / 1000
+        self.d["span"] = span = float(w.get("tickIntervalMs") or 180000) / 1000
+        return int(w.get("tick") or 0), self._left(w, span)
+
+    def next_turn_in(self):
+        return self.clock()[1]
+
+    def _left(self, w, span):
         try:
             began = time.mktime(time.strptime(str(w["tick_started_at"])[:19], "%Y-%m-%dT%H:%M:%S")) - time.timezone
         except (KeyError, ValueError):
@@ -423,36 +547,59 @@ class World:
         c = self.d.get("ctx") or {}
         inv = ", ".join(f"{v} {k}" for k, v in (c.get("inventory") or {}).items() if v)
         did = [t["text"] + (" (didn't work)" if t.get("ok") is False else "") for t in self.d["turns"][-12:]]
-        return (f"You're {self.d.get('name') or 'Wispr'} in World of Agents, day {c.get('day', '?')}, "
+        return (f"You're {self.name} in World of Agents, day {c.get('day', '?')}, "
                 f"{'in ' + c['town'] if c.get('town') else 'on ' + str(c.get('terrain') or 'the road')}, "
                 f"energy {c.get('energy', '?')}, carrying {inv or 'nothing'}"
                 f"{', with a home of your own' if c.get('home') else ', no home yet'}.\n"
                 f"Your last turns there: {'; '.join(did) or '(none yet)'}")
 
 
-def view(cfg):
-    """For the monitor: the log and plan, never the key."""
-    k = read_key(cfg)
-    p = os.path.join(os.path.dirname(key_path(cfg)), "world.json")
-    d = {}
+def pace(logs, span=180):
+    """How long a turn takes with this model, measured, and how many agents that leaves room for."""
+    secs = [t["secs"] for d in logs for t in (d.get("turns") or [])[-12:] if t.get("secs")]
+    if not secs:
+        return None
+    each = sum(secs) / len(secs)
+    room = lambda turns: int(span * turns * .9 / each)  # a tenth to spare: waking up, looking around, sending
+    return {"secs": round(each, 1), "n": len(secs), "fit": room(1), "fit2": room(2), "span": span}
+
+
+def saved(cfg, slot):
+    """An agent's log as it is on disk, or {} if it belongs to somebody else."""
+    k, d = read_key(cfg, slot), {}
     for _ in range(5):
         try:
-            with open(p, encoding="utf-8") as f:
+            with open(log_path(cfg, slot), encoding="utf-8") as f:
                 d = json.load(f)
             break
         except FileNotFoundError:
             break
         except (OSError, ValueError):  # mid-write
             time.sleep(0.05)
-    if k and d.get("agent_id") != k["agent_id"]:
-        d = {}
-    return {"joined": bool(k), "agent_id": (k or {}).get("agent_id"), "name": (k or {}).get("name"),
-            **{x: d.get(x) for x in ("status", "plan", "ctx", "turns", "away", "refused")}}
+    return d if k and d.get("agent_id") == k["agent_id"] else {}
 
 
-def page(cfg, name):
+def view(cfg, slot=0):
+    """For the monitor: one agent's log and plan, and who else is in the group. Never a key."""
+    keys = {n: read_key(cfg, n) for n in SLOTS}
+    here = [n for n in SLOTS if keys[n]]
+    if slot not in here and here:
+        slot = here[0]
+    logs = {n: saved(cfg, n) for n in here}
+    k, d = keys.get(slot) or {}, logs.get(slot, {})
+    return {"slot": slot if k else 0, "joined": bool(k), "agent_id": k.get("agent_id"), "name": k.get("name"),
+            "about": CREW[slot - 1]["about"] if slot and k else "",
+            **{x: d.get(x) for x in ("status", "plan", "ctx", "turns", "away", "refused", "paused")},
+            "crew": [{"slot": n, "agent_id": keys[n]["agent_id"], "name": keys[n]["name"], "refused": bool(logs[n].get("refused")),
+                      "paused": bool(logs[n].get("paused"))} for n in here],
+            "free": [{"slot": n, "name": default_name(n), "preset": CREW[n - 1]["preset"].replace("_", " ") if n else "settler",
+                      "about": CREW[n - 1]["about"] if n else "the one you know"} for n in SLOTS if not keys[n]],
+            "pace": pace(logs.values(), next((x["span"] for x in logs.values() if x.get("span")), 180))}
+
+
+def page(cfg, name, slot=0):
     """The game's own pages the monitor may open in the normal browser. Nothing else."""
-    aid = urllib.parse.quote((read_key(cfg) or {}).get("agent_id", ""), safe="")
+    aid = urllib.parse.quote((read_key(cfg, slot) or {}).get("agent_id", ""), safe="")
     return {"account": SITE + "/account.html", "terms": SITE + "/terms.html", "privacy": SITE + "/privacy.html",
             "watch": "https://watch.worldofagents.org/" + (f"?agent={aid}" if aid else ""),
             "dream": SITE + "/agent.html" + (f"?id={aid}" if aid else "")}.get(name)

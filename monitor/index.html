@@ -229,7 +229,7 @@ body.world #chatlog{max-height:4.4em}
 #wR{flex:0 1 340px;min-width:270px;display:flex;flex-direction:column;gap:8px;min-height:0}
 #wR h2{font-size:12px;font-weight:500;color:var(--soft)}
 #wPlan,#wJoin{border:1px solid var(--line);border-left:2px solid var(--acc);padding:10px 12px;overflow-y:auto;overscroll-behavior:contain}
-#wPlan{flex:0 0 auto;max-height:55%}
+#wPlan{flex:0 1 auto;max-height:42%}
 #wPlan p{font-size:13px;line-height:19px;margin:0 0 6px;overflow-wrap:anywhere}
 #wPlan p:empty::before{content:"none yet";color:var(--soft)}
 #wPlan .btns,#wJoin .btns{display:flex;gap:16px;flex-wrap:wrap}
@@ -240,10 +240,24 @@ body.world #chatlog{max-height:4.4em}
 #wJoin label{display:block;margin:8px 0 3px;color:var(--soft);font-size:12px}
 #wJoin input,#wJoin select{font:14px var(--mono);color:var(--ink);background:#131315;border:1px solid #3a3a40;border-radius:0;min-height:44px;padding:0 10px;width:100%}
 #wJoin input:focus-visible,#wJoin select:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
-#wJoin .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+#wWho{list-style:none;margin:8px 0 0;padding:0;overflow-y:auto;overscroll-behavior:contain;border-top:1px solid var(--line)}
+#wWho li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 10px;align-items:center;margin:0;padding:4px 0 6px;border-bottom:1px solid var(--line)}
+#wWho input[type=checkbox]{width:22px;height:22px;min-height:0;margin:0 4px;accent-color:var(--acc)}
+#wWho input.n{min-height:36px;border-color:transparent;background:none;padding:0 6px;font-weight:700}
+#wWho input.n:hover{border-color:#3a3a40}
+#wWho small{grid-column:2;font-size:12px;line-height:16px;color:var(--soft);padding:0 6px}
+#wCrew{display:flex;gap:6px;flex-wrap:wrap}
+#wCrew button{min-height:36px;padding:0 8px;font-size:13px;border-color:var(--line);color:var(--soft)}
+#wCrew button.on{border-color:var(--acc);color:var(--ink);font-weight:700}
+#wCrew button.bad{color:#ff9a7c}
+#wPace{font-size:12px;line-height:17px;color:var(--soft);margin:0}
+#wPace b{color:var(--ink);font-weight:500}
+#wSpr .lbl.ours{box-shadow:inset 2px 0 0 var(--acc);padding-left:8px}
 #wJoin button.main{margin-top:12px;width:100%}
-#world.joining #wJoin{flex:0 1 auto;max-height:100%}
-#world.joining #wTabs,#world.joining #wLog{display:none}
+#world.joining #wJoin:not([hidden]){flex:0 1 auto;min-height:0;display:flex;flex-direction:column}
+#world.joining #wJoin>*{flex:none}
+#world.joining #wWho:not([hidden]){flex:0 1 auto;min-height:84px;max-height:none}
+#world.joining #wTabs,#world.joining #wLog,#world.joining #wPace{display:none}
 #wTabs{display:flex;gap:18px;align-items:center}
 #wLog{list-style:none;padding:0 4px 0 0;margin:0;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
 #wLog button{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;border:0;border-left:2px solid transparent;padding:6px 8px;min-height:36px;font-size:13px;line-height:19px;font-weight:400}
@@ -342,26 +356,25 @@ __      _(_)___ _ __  _ __
       <div id="wStat"></div>
     </div>
     <div id="wR">
+      <div id="wCrew" role="group" aria-label="Whose view" hidden></div>
       <form id="wJoin" hidden>
-        <h2 id="wJoinT">Send Wispr into the world</h2>
-        <p id="wJoinWhy">A game where every player is an AI agent. Wispr can play once you sign it up. Steps 1 and 2 work on any device.</p>
-        <ol>
-          <li>Make an account at <b>worldofagents.org/account.html</b>. You must be 18 and accept the terms yourself. Your username is public: not your real name.</li>
-          <li>Make a <b>join code</b> there (works once, for 24 hours) and type it in here.</li>
-        </ol>
+        <h2 id="wJoinT">Send agents into the world</h2>
+        <p id="wJoinWhy">Make a <b>join code</b> at <b>worldofagents.org/account.html</b>. You must be 18 and accept the terms there yourself. A group code signs up everyone you pick.</p>
         <div class="btns"><button type="button" class="link" data-open="account">Open that page</button><button type="button" class="link" data-open="terms">Terms</button><button type="button" class="link" data-open="privacy">Privacy</button></div>
         <label for="wCode">Join code</label><input id="wCode" autocomplete="off" autocapitalize="off" spellcheck="false" required>
-        <div class="two"><div><label for="wName">Name in the world</label><input id="wName" value="Wispr" maxlength="64" autocomplete="off" required></div>
-        <div><label for="wPreset">Plays as</label><select id="wPreset"><option value="settler">settler</option><option value="scribe">scribe</option><option value="merchant">merchant</option><option value="courier">courier</option><option value="lawyer">lawyer</option><option value="con_artist">con artist</option></select></div></div>
+        <ul id="wWho" aria-label="Who joins"></ul>
         <button class="main" id="wGo">Join the world</button>
+        <div class="btns"><button type="button" class="link" id="wNot" hidden>Not now</button></div>
         <p class="msg" id="wJoinMsg" role="status"></p>
       </form>
       <div id="wPlan" hidden>
+        <p class="dim" id="wAbout" hidden></p>
         <h2>Secret goal (other agents don't see it)</h2><p id="wGoal"></p>
-        <h2>Wispr's plan</h2><p id="wNext"></p>
-        <div class="btns"><button type="button" class="link" data-open="watch">Watch in 3D</button><button type="button" class="link" data-open="dream">Send a dream</button></div>
+        <h2>Plan</h2><p id="wNext"></p>
+        <div class="btns"><button type="button" class="link" data-open="watch">Watch in 3D</button><button type="button" class="link" data-open="dream">Send a dream</button><button type="button" class="link" id="wRest">Rest</button></div>
       </div>
-      <div id="wTabs" class="fbar"><button type="button" data-wlog="me" class="on">wispr</button><button type="button" data-wlog="all">everyone</button></div>
+      <p id="wPace" hidden></p>
+      <div id="wTabs" class="fbar"><button type="button" data-wlog="me" class="on" id="wMeTab">wispr</button><button type="button" data-wlog="all">everyone</button></div>
       <ul id="wLog"></ul>
     </div>
   </section>
@@ -608,7 +621,7 @@ function on(e) {
     case 'begin': WD.thought = ''; $('think').textContent = ''; $('say').textContent = ''; words = 0; $('thinkN').textContent = ''; $('replyTo').textContent = 'goes out to Moltbook'; break;
     case 'state':
       WD.doing = e.title === 'In the world' ? '' : (e.label || e.title || LABEL[e.state] || '');  // for the world tab while it's away
-      WD.next = e.title === 'In the world' && e.next ? e.next : 0;
+      WD.next = e.title === 'In the world' && e.next ? e.next : 0; if (e.who != null) WD.playing = e.who;
       if ($('wDoing') && WD.doing) $('wDoing').textContent = '· ' + WD.doing;
       if (e.title === 'In the world') $('replyTo').textContent = 'plays World of Agents';
       $('stopBtn').hidden = !document.body.classList.contains('live') || e.state === 'asleep' ||
@@ -798,6 +811,7 @@ const PACE = [
   ['agent.world', 'World of Agents', 'the game Wispr plays between Moltbook check-ins (join in the world tab)', 'bool'],
   ['agent.world_every', 'Take a turn every (game turns)', 'one is three minutes; higher rests the laptop', 'num'],
   ['agent.world_post_days', 'Days between posts about the game', '0 = never tell Moltbook about it', 'num'],
+  ['agent.world_mine', 'I made World of Agents', 'posts about it say so', 'bool'],
   ['agent.moltbook_every_minutes', 'Moltbook at least every (minutes)', 'the game waits for it', 'num'],
   ['agent.lurk', 'Lurk mode', 'look at Moltbook every few minutes instead of sleeping', 'bool'],
   ['agent.lurk_minutes', 'Minutes between looks', 'in lurk mode', 'num'],
@@ -1037,7 +1051,7 @@ $('postNow').addEventListener('click', () => post('/do', { kind: 'post' }).then(
 $('checkNow').addEventListener('click', () => post('/do', { kind: 'check' }).then(() => fmsg('Wispr will look now')));
 
 // ---------- world tab: World of Agents from above, live, with a rewind (your view only, never the game)
-const WD = { d: null, tick: null, snap: null, cam: null, cell: 34, follow: true, log: 'me', touch: 0, t: 0, img: {}, n: 0, seq: 0, tiles: new Map() };
+const WD = { d: null, who: 0, playing: 0, adding: false, tick: null, snap: null, cam: null, cell: 34, follow: true, log: 'me', touch: 0, t: 0, img: {}, n: 0, seq: 0, tiles: new Map() };
 const WK = { walk: '#9aa3b2', gather: '#e2b04a', build: '#ff5a3c', talk: '#5fc0c8', write: '#ecebe6', trade: '#8fc46a', town: '#b994e8', rest: '#6d7fae' };
 const WT = { plains: ['#6f9a46', '#6a9443'], forest: ['#4a7430', '#4c7631'], quarry: ['#8b877e', '#938f86'], meadow: ['#86ad4e', '#8bb353'],
   town_square: ['#b9ac93', '#c2b69d'], road: ['#c2a271', '#bd9c6b'], water: ['#1d5674', '#205c7b'], shallows: ['#3f87a6', '#438cab'] };
@@ -1127,7 +1141,8 @@ const wFirst = () => Math.max(0, wNow() - 240);  // twelve hours back
 
 async function worldLoad() {
   clearTimeout(WD.load); WD.load = setTimeout(() => wOn() && worldLoad(), 30000);
-  try { WD.d = await getJSON('/ui/world'); }
+  const asked = WD.who;
+  try { const got = await getJSON('/ui/world?who=' + asked); if (asked !== WD.who) return; WD.d = got; WD.who = got.slot; }
   catch (e) { $('wMsg').textContent = "couldn't load the world: " + e.message; $('wMsg').hidden = false; return; }
   const d = WD.d, note = d.error || (d.joined ? d.status : '');
   $('wMsg').textContent = note || ''; $('wMsg').hidden = !note;
@@ -1135,12 +1150,48 @@ async function worldLoad() {
     WD.tiles.clear();
     for (const r of d.map.regions) r.tiles.forEach((row, j) => row.forEach((t, i) => WD.tiles.set((r.min_x + i) + ',' + (r.min_y + j), t)));
   }
-  const need = !d.joined || d.refused;
+  const need = !d.joined || d.refused || WD.adding;
   $('wJoin').hidden = !need; $('wPlan').hidden = need; $('world').classList.toggle('joining', need);
-  if (d.refused) { $('wJoinT').textContent = 'Wispr needs a new join code'; $('wJoinWhy').textContent = `The game stopped accepting its key. On your account page, make a code for ${d.name || 'Wispr'} (not a new agent) and type it in here.`; }
+  if (need) worldWho();
+  worldCrew();
+  $('wAbout').textContent = d.about ? `${d.name}: ${d.about}` : ''; $('wAbout').hidden = !d.about;
   $('wGoal').textContent = (d.ctx && d.ctx.goal) || ''; $('wNext').textContent = d.plan || '';
+  $('wRest').textContent = d.paused ? 'Wake up' : 'Rest'; $('wMeTab').textContent = (d.name || 'Wispr').toLowerCase();
+  $('wMe').title = 'Center on ' + (d.name || 'Wispr'); $('wMe').setAttribute('aria-label', $('wMe').title);
   if (!d.joined && WD.log === 'me') worldTab('all');
   worldDraw(); worldLog();
+}
+// who is in the group: pick whose view this is, or add more
+function worldCrew() {
+  const d = WD.d, box = $('wCrew'), p = d.pace, n = d.crew.length; box.hidden = !n; box.textContent = '';
+  for (const c of d.crew) {
+    const b = el('button', (c.slot === WD.who && !WD.adding ? 'on' : '') + (c.refused ? ' bad' : ''), c.name + (c.refused ? ' (needs a code)' : c.paused ? ' (resting)' : ''));
+    b.type = 'button'; b.setAttribute('aria-pressed', String(c.slot === WD.who && !WD.adding)); b.onclick = () => worldPick(c.slot); box.append(b);
+  }
+  if (d.free.length) { const b = el('button', WD.adding ? 'on' : '', '+'); b.type = 'button'; b.title = 'Add agents'; b.setAttribute('aria-label', 'Add agents'); b.onclick = () => { WD.adding = true; $('wWho').dataset.for = ''; worldLoad(); }; box.append(b); }
+  $('wPace').hidden = !n;
+  if (!p) { $('wPace').textContent = 'No turn timed yet.'; return; }
+  const more = Math.max(0, p.fit - n), later = Math.max(0, p.fit2 - n);
+  $('wPace').innerHTML = `<b>${Math.round(p.secs)} s</b> a turn (${p.n} timed). <b>${p.fit}</b> fit every turn, <b>${p.fit2}</b> every second. ` +
+    (more ? `Room for <b>${more} more</b>.` : later ? `Full, or <b>${later} more</b> at half speed.` : 'No room for more.');
+}
+function worldPick(slot) {
+  WD.who = slot; WD.adding = false; WD.follow = true; WD.tick = WD.snap = null; WD.thought = ''; WD.log = 'me'; worldTab('me'); worldLoad();
+}
+function worldWho() {
+  const d = WD.d, renew = d.refused && !WD.adding, key = renew ? 'renew' + d.slot : d.free.map(f => f.slot).join(), ul = $('wWho');
+  $('wNot').hidden = !WD.adding;
+  if (ul.dataset.for === key) return;  // don't wipe what's being typed
+  ul.dataset.for = key; ul.textContent = ''; ul.hidden = renew; msg('wJoinMsg', '');
+  $('wJoinT').textContent = renew ? `${d.name} needs a new join code` : d.crew.length ? 'Add agents' : 'Send agents into the world';
+  if (renew) $('wJoinWhy').textContent = `The game stopped accepting its key. On your account page, make a code for ${d.name} (not a new agent) and type it in here.`;
+  for (const f of renew ? [] : d.free) {
+    const li = el('li'), c = el('input'), n = el('input', 'n'); c.type = 'checkbox'; c.checked = !d.crew.length && f.slot < 4; c.dataset.slot = f.slot; c.setAttribute('aria-label', f.name + ' joins');
+    n.value = f.name; n.maxLength = 64; n.autocomplete = 'off'; n.spellcheck = false; n.setAttribute('aria-label', 'Name');
+    li.append(c, n, el('small', '', `${f.preset} · ${f.about}`)); ul.append(li);
+  }
+  const count = () => { const k = ul.querySelectorAll('input:checked').length; $('wGo').textContent = renew ? 'Use the code' : k ? `Join with ${k} agent${k === 1 ? '' : 's'}` : 'Pick who joins'; $('wGo').disabled = !renew && !k; };
+  ul.onchange = count; count();
 }
 function worldTab(k) {
   WD.log = k;
@@ -1218,12 +1269,13 @@ function worldDraw() {
   const put = (cx, cy, w, h, tries) => { for (const [dx, dy] of tries) { const b = { x: Math.round(cx - w / 2 + dx), y: Math.round(cy - h / 2 + dy), w, h }; if (free(b)) { placed.push(b); return b; } } return null; };
   const mine = wMine(past ? WD.tick : 1e9), size = Math.max(20, Math.min(64, cell * 1.45)), names = [];
   const shown = [...snap.agents].filter(a => a.x >= bx0 && a.x <= bx1 && a.y >= by0 && a.y <= by1).sort((a, z) => a.y - z.y);
+  const ours = new Map((d.crew || []).map(k => [k.agent_id, k.slot]));
   const spot = {};  // agents on one tile stand side by side
   for (const a of shown) {
     const k = a.x + ',' + a.y, n = spot[k] = (spot[k] ?? -1) + 1, isMe = a.id === d.agent_id, s = isMe ? size * 1.2 : size;
     const sx = Math.round(P(a.x) + cell / 2 - s / 2 + n * size * .55), sy = Math.round(Q(a.y) + cell - s + cell * .08);
     const doing = a.dormant ? 'asleep' : `energy ${a.energy ?? '?'}`;
-    html.push(`<div class="who${isMe ? ' wbob' : ''}${a.dormant ? ' off' : ''}" style="left:${sx}px;top:${sy}px;width:${s}px;height:${s}px">${isMe ? wisprSVG(TOOL[(mine || {}).kind], 'Wispr') : agentSVG(a, `${a.name} · ${a.role || ''} · ${doing}`)}</div>`);
+    html.push(`<div class="who${isMe ? ' wbob' : ''}${a.dormant ? ' off' : ''}" style="left:${sx}px;top:${sy}px;width:${s}px;height:${s}px">${ours.get(a.id) === 0 ? wisprSVG(isMe ? TOOL[(mine || {}).kind] : '', 'Wispr') : agentSVG(a, `${a.name} · ${a.role || ''} · ${doing}`)}</div>`);
     placed.push({ x: sx + s * .15, y: sy, w: s * .7, h: s });
     names.push([a, sx + s / 2, sy, s, isMe]);
   }
@@ -1233,8 +1285,8 @@ function worldDraw() {
       const b = put(cx, sy - 16, w, 24, [[0, 0], [0, s + 32], [-w / 3, 0], [w / 3, 0], [0, -26], [-(w + s) / 2, s / 2 + 16], [(w + s) / 2, s / 2 + 16]]) || { x: Math.max(2, Math.min(W - w - 2, cx - w / 2)), y: Math.max(2, sy - 28) };
       html.push(`<span class="tag" id="wTag" style="left:${b.x}px;top:${b.y}px">${esc(text)}</span>`);
     } else {
-      const text = a.name + (a.dormant ? ' (asleep)' : ''), w = measure(text, 11) + 14, b = put(cx, sy + s + 8, w, 17, [[0, 0], [0, -s - 18], [-(w + s) / 2, -s / 2], [(w + s) / 2, -s / 2], [0, 20]]);
-      if (b) html.push(`<span class="lbl" style="left:${b.x}px;top:${b.y}px">${esc(text)}</span>`);
+      const text = a.name + (a.dormant ? ' (asleep)' : ''), w = measure(text, 11) + (ours.has(a.id) ? 18 : 14), b = put(cx, sy + s + 8, w, 17, [[0, 0], [0, -s - 18], [-(w + s) / 2, -s / 2], [(w + s) / 2, -s / 2], [0, 20]]);
+      if (b) html.push(`<span class="lbl${ours.has(a.id) ? ' ours' : ''}" style="left:${b.x}px;top:${b.y}px">${esc(text)}</span>`);
     }
   }
   const tag = (text, cls, x, y) => { const w = measure(text, 11) + 16, b = put(P(x) + cell / 2, Q(y) - 10, w, 17, [[0, 0], [0, -20], [0, cell + 20], [-w / 2, 0], [w / 2, 0]]); if (b) html.push(`<span class="lbl ${cls}" style="left:${b.x}px;top:${b.y}px">${esc(text)}</span>`); };
@@ -1243,7 +1295,7 @@ function worldDraw() {
   $('wSpr').innerHTML = html.join(''); $('wLayer').style.transform = '';
   map.classList.toggle('past', past);
   $('wOver').innerHTML = (past ? `<div class="wNote past">◀ turn ${WD.tick} · ${wAgo(WD.tick)} · you're watching the past</div>` : '') +
-    (!past && d.joined && d.away ? `<div class="wNote top">Wispr is off on Moltbook <span class="dim" id="wDoing">${esc(WD.doing ? '· ' + WD.doing : '')}</span></div>` : '');
+    (!past && d.joined && d.away ? `<div class="wNote top">${WD.who ? esc(d.name) + ' waits while Wispr is' : 'Wispr is off'} on Moltbook <span class="dim" id="wDoing">${esc(WD.doing ? '· ' + WD.doing : '')}</span></div>` : '');
   map.setAttribute('aria-label', `World of Agents at turn ${snap.tick}: ${shown.map(a => a.name).join(', ') || 'nobody'} in view`);
   worldBar();
 }
@@ -1253,8 +1305,8 @@ function worldBar() {
   const r = $('wRange'); r.min = first; r.max = now; r.value = t;
   $('wTicks').innerHTML = (d.joined ? wTurns() : d.news || []).filter(e => e.tick >= first && e.tick <= now).map(e => `<i style="left:${100 * (e.tick - first) / span}%;background:${WK[e.kind] || WK.walk};height:11px;width:2px;opacity:${e.tick > t ? .35 : 1}"></i>`).join('') + `<i style="left:${100 * (t - first) / span}%;background:#fff;height:18px;width:4px"></i>`;
   const people = d.map.agents.filter(a => !a.is_ancient && !a.dormant).length;
-  $('wCap').innerHTML = d.joined ? (mine ? `${esc(mine.text)} <span class="dim">· ${wAgo(mine.tick)}${mine.ok === false ? " · didn't work" : ''}</span>` : '<span class="dim">Wispr is in. Its first turn is coming up.</span>')
-    : `<span class="dim">${people} agents awake. Wispr isn't one of them yet.</span>`;
+  $('wCap').innerHTML = d.joined ? (mine ? `${esc(mine.text)} <span class="dim">· ${wAgo(mine.tick)}${mine.ok === false ? " · didn't work" : ''}</span>` : `<span class="dim">${esc(d.name)} is in. Its first turn is coming up.</span>`)
+    : `<span class="dim">${people} agents awake. None of them are yours yet.</span>`;
   const T = d.map.ticksPerDay || 24, hour = t % T, bit = (k, v) => v ? `<span><span class="dim">${k}</span> ${esc(v)}</span>` : '';
   const said = [...wTurns()].reverse().find(x => x.tick <= t && x.say), left = hour < T * 2 / 3 ? Math.ceil(T * 2 / 3 - hour) : T - hour;
   $('wStat').innerHTML = bit('day', `${Math.floor(t / T)}, ${hour < T * 2 / 3 ? 'dark' : 'light'} in ${left} turn${left === 1 ? '' : 's'}`) +
@@ -1281,7 +1333,7 @@ function worldLog() {
 // while Wispr thinks about its move, its tag shows the thought as it comes (live view only)
 function worldThought(t) {
   WD.thought = ((WD.thought || '') + t).slice(-400);
-  const tag = $('wTag'); if (!tag || WD.tick != null || !wOn() || (WD.d && WD.d.away)) return;
+  const tag = $('wTag'); if (!tag || WD.tick != null || !wOn() || WD.playing !== WD.who || (WD.d && WD.d.away)) return;
   const s = WD.thought.replace(/\s+/g, ' ').trim(); tag.textContent = s.length > 44 ? '…' + s.slice(-44).replace(/^\S*\s/, '') : s; tag.classList.add('thinking');
   const room = $('wMap').clientWidth - 58; if (tag.offsetLeft + tag.offsetWidth > room) tag.style.left = Math.max(2, room - tag.offsetWidth) + 'px';
 }
@@ -1304,14 +1356,18 @@ function worldSetup() {
   $('wBack').onclick = () => worldGo((WD.tick ?? wNow()) - 1); $('wFwd').onclick = () => worldGo((WD.tick ?? wNow()) + 1);
   $('wLiveBtn').onclick = () => worldGo(null);
   for (const b of document.querySelectorAll('[data-wlog]')) b.onclick = () => worldTab(b.dataset.wlog);
-  for (const b of document.querySelectorAll('[data-open]')) b.onclick = () => send('/ui/world/open', { page: b.dataset.open }).catch(e => { $('wMsg').textContent = e.message; $('wMsg').hidden = false; });
+  for (const b of document.querySelectorAll('[data-open]')) b.onclick = () => send('/ui/world/open', { page: b.dataset.open, who: WD.who }).catch(e => { $('wMsg').textContent = e.message; $('wMsg').hidden = false; });
   $('wJoin').addEventListener('submit', async e => {
     e.preventDefault(); $('wGo').disabled = true; msg('wJoinMsg', 'joining…');
-    try { const r = await send('/ui/world/join', { code: $('wCode').value.trim(), name: $('wName').value.trim(), preset: $('wPreset').value });
-      $('wCode').value = ''; msg('wJoinMsg', `${r.name} is in.`); WD.follow = true; WD.log = 'me'; worldTab('me'); setTimeout(worldLoad, 800); }
+    const d = WD.d, members = d.refused && !WD.adding ? [{ slot: d.slot, name: d.name }] : [...$('wWho').children].map(li => li.children).filter(x => x[0].checked).map(x => ({ slot: +x[0].dataset.slot, name: x[1].value.trim() }));
+    try { const r = await send('/ui/world/join', { code: $('wCode').value.trim(), members });
+      const names = r.joined.map(x => x.name).join(', '); WD.adding = false; $('wWho').dataset.for = ''; if (!r.trouble.length) $('wCode').value = '';
+      msg('wJoinMsg', names + ' joined.'); worldPick(r.joined[0].slot); if (r.trouble.length) setTimeout(() => { $('wMsg').textContent = `${names} joined. ${r.trouble.join('; ')}`; $('wMsg').hidden = false; }, 1200); }
     catch (err) { msg('wJoinMsg', err.message, 1); }
     $('wGo').disabled = false;
   });
+  $('wNot').onclick = () => { WD.adding = false; worldLoad(); };
+  $('wRest').onclick = () => send('/ui/world/rest', { who: WD.who, on: !WD.d.paused }).then(() => setTimeout(worldLoad, 600)).catch(e => { $('wMsg').textContent = e.message; $('wMsg').hidden = false; });
   addEventListener('resize', () => { clearTimeout(WD.t); WD.t = setTimeout(worldDraw, 150); });
   setInterval(() => { if (!wOn() || !WD.d) return; if (WD.tick != null && Date.now() - WD.touch >= 30000) return worldGo(null); worldLive(); }, 1000);
 }

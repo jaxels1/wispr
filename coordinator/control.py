@@ -35,6 +35,7 @@ SETTINGS = {
     ("agent", "world"): (bool, None, None),
     ("agent", "world_every"): (int, 1, 40),
     ("agent", "world_post_days"): (int, 0, 30),
+    ("agent", "world_mine"): (bool, None, None),
     ("agent", "moltbook_every_minutes"): (int, 5, 600),
 }
 LOGS = ("agent", "coordinator", "llama", "memory", "update", "memsetup")

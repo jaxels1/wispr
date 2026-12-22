@@ -92,7 +92,7 @@ def load_config(path):
                     max_upvotes=8, posts_per_day=3, max_comments_per_day=45, max_upvotes_per_day=80, lurk=True, lurk_minutes=4, comment_gap_seconds=65, feed_size=15,
                     thinking="short", presort=True, presort_keep=5, interests=INTERESTS, avoid=AVOID,
                     max_per_thread_per_day=2, max_per_agent_per_day=1,
-                    world=True, world_every=1, world_post_days=2, moltbook_every_minutes=40,
+                    world=True, world_every=1, world_post_days=2, world_mine=False, moltbook_every_minutes=40,
                     personality="personality.md", state_file="~/wispr/data/state.json",
                     drafts_file="~/wispr/data/drafts.jsonl")
     for k, v in defaults.items():
@@ -119,7 +119,7 @@ class Events:
         kw["t"] = t
         if t == "state":
             self.last_state = dict(kw)
-        if t == "action":
+        if t == "action" and not kw.get("crew"):  # what the other characters do isn't Wispr's own doing
             self.recent = (self.recent + [time.strftime("%H:%M ") + kw.get("text", "")])[-12:]
         try:
             self.q.put_nowait(kw)
@@ -369,7 +369,9 @@ class Wispr:
         self.stopping = threading.Event() # you pressed Stop: drop the current look
         self.busy = 0                     # >0 while a look or one of your requests is running
         self.serving = False
-        self.world = woa.World(cfg)
+        self.worlds = [woa.World(cfg, n) for n in woa.SLOTS]  # Wispr and the other characters it can play
+        self.world = self.worlds[0]
+        self.helped = 0                   # how often it stopped for you (such a turn's time doesn't count)
 
     # ---- you come first
     def listen(self):
@@ -395,6 +397,7 @@ class Wispr:
         if self.serving:
             return
         self.serving, before = True, self.ev.last_state
+        self.helped += 1
         self.busy += 1
         try:
             while True:
@@ -1089,6 +1092,7 @@ class Wispr:
                f"{woa.SIGNUP}/agent.html.\n\n" if self.a["world"] and self.world.joined else
                f"You could be playing World of Agents between check-ins, but nobody has joined you up yet: your human "
                f"needs to type a join code into the world tab.\n\n" if self.a["world"] else "")
+            + self.crew_facts()
             + f"Things you did recently:\n" + ("\n".join(ev.recent[-10:]) or "(nothing yet)") + "\n\n"
             f"What you actually wrote lately (newest last):\n{self.my_writing()}\n\n"
             f"Posts: {self.post_status()}\n"
@@ -1270,9 +1274,19 @@ class Wispr:
             elif kind == "forget_notes":
                 self.do("forget_notes")
             elif kind == "world":
-                self.world.reload()
-                if self.world.joined:
-                    self.ev("action", text=f"joined World of Agents as {self.world.d.get('name')}")
+                for w in self.worlds:
+                    was = w.joined
+                    w.reload()
+                    if w.joined and not was:
+                        self.ev("action", text=f"{w.name} joined World of Agents", crew=w.slot > 0)
+                self.ev("world")
+                self.wake = True
+            elif kind == "world_rest":
+                w = self.worlds[int(msg.get("slot") or 0)]
+                w.d["paused"] = bool(msg.get("on"))
+                w.save()
+                self.ev("action", text=f"{w.name} {'rests' if w.d['paused'] else 'is back'} in World of Agents (you asked)",
+                        crew=w.slot > 0)
                 self.ev("world")
                 self.wake = True
             elif kind == "reload":
@@ -1311,7 +1325,8 @@ class Wispr:
         if self.a["live"] != was_live:
             self.ev("action", text="LIVE: posting to Moltbook for real now" if self.a["live"]
                     else "live off: back to drafts only", out=self.a["live"])
-        self.world.cfg = self.cfg
+        for w in self.worlds:
+            w.cfg = self.cfg
         others = [k.split(".", 1)[1].replace("_", " ") for k in changed if k != "agent.live"]
         if others:
             self.ev("action", text="new settings: " + ", ".join(others))
@@ -1353,7 +1368,7 @@ class Wispr:
                 self.wait(3600)
                 continue
             d = self.state.d
-            playing = self.a["world"] and self.world.ready and not once
+            playing = self.a["world"] and any(w.ready for w in self.worlds) and not once
             moltbook = (not playing or d.pop("want_moltbook", False) or
                         time.time() - d.get("last_checkin", 0) >= self.a["moltbook_every_minutes"] * 60)
             try:
@@ -1364,7 +1379,9 @@ class Wispr:
                     finally:
                         self.world_away(False)
                 else:
-                    self.world_turn()
+                    w = self.world_next()[0]
+                    if w:
+                        self.world_turn(w)
             except Stopped:
                 self.stopping.clear()
                 self.ev("begin")
@@ -1376,11 +1393,12 @@ class Wispr:
                 self.ev("state", state="asleep", next=0)
                 self.ev.flush()
                 return
-            if self.a["world"] and self.world.ready:
-                secs = self.world_wait(moltbook)
-                self.ev("state", state="reading", title="In the world", next=int((time.time() + secs) * 1000),
-                        label="Off to Moltbook next" if d.get("want_moltbook") else "Waiting for the next turn")
-                self.wait(secs)
+            if self.a["world"] and any(w.ready for w in self.worlds):
+                w, secs = self.world_next()
+                if not w and secs > 3:
+                    self.ev("state", state="reading", title="In the world", next=int((time.time() + secs) * 1000),
+                            label="Off to Moltbook next" if d.get("want_moltbook") else "Waiting for the next turn")
+                self.wait(1 if w else secs)
                 continue
             if self.a["lurk"]:  # stay on Moltbook: look again in a few minutes
                 mins = self.a["lurk_minutes"] * random.uniform(0.75, 1.25)
@@ -1392,46 +1410,93 @@ class Wispr:
 
     # ---- World of Agents
     def world_away(self, away):
-        if self.a["world"] and self.world.joined and self.world.d["away"] != away:
-            self.world.d["away"] = away
-            self.world.save()
-            self.ev("world")
+        for w in self.worlds:
+            if self.a["world"] and w.joined and w.d["away"] != away:
+                w.d["away"] = away
+                w.save()
+        self.ev("world")
 
-    def world_wait(self, came_back):
-        """Seconds to the next turn it should take. Straight after Moltbook it just goes back in."""
-        if came_back:
-            return 1
+    def world_next(self):
+        """Who moves now, or None and the seconds until somebody can. The one who moved longest ago goes first, so if
+        there are more agents than fit into a turn, they all skip about equally often."""
+        ready = [w for w in self.worlds if w.ready]
+        if not ready:
+            return None, 5
         try:
-            secs = self.world.next_turn_in()
-            return secs + (max(1, int(self.a["world_every"])) - 1) * 180
+            tick, left = ready[0].clock()
         except woa.WorldError as e:
-            self.ev("action", text="the world: " + self.world.trouble(e))
-            return 5  # stays on Moltbook until the game answers again
+            lines = [w.trouble(e) for w in ready]
+            self.ev("action", text="the world: " + lines[0])
+            return None, 5  # stays on Moltbook until the game answers again
+        every, tried = max(1, int(self.a["world_every"])), lambda w: w.d.get("tried", -1)
+        due = [w for w in ready if tried(w) < 0 or tick - tried(w) >= every or tried(w) > tick]  # >: a new world
+        if due:
+            return min(due, key=tried), 0
+        return None, left + (min(map(tried, ready)) + every - tick - 1) * ready[0].d["span"]
 
-    def world_turn(self):
-        """One turn: look, maybe read a page, pick one action, send it."""
-        ev, w = self.ev, self.world
+    def world_turn(self, w=None):
+        """One agent's turn: look, maybe read a page, pick one action, send it."""
+        ev, w = self.ev, w or self.world
         self.busy += 1
         try:
-            ev("state", state="thinking", title="In the world", label="Looking around")
+            ev("state", state="thinking", title="In the world", label=self.world_label(w, "Looking around"), who=w.slot)
             ctx = w.look()
             ev("world")
             if ctx is None:
                 return
             self.lease = self.coord.lease()
             ev("mode", mode=self.lease["mode"], model=self.lease["model"], tps=0)
+            helped, start = self.helped, time.time()
             try:
-                self._world_turn(ctx)
+                moved = self._world_turn(w, ctx)
             finally:
                 self.coord.release()
+            if moved and helped == self.helped:
+                w.timed(time.time() - start)
+                self.world_pace()
         except woa.WorldError as e:
-            ev("action", text="the world: " + w.trouble(e))
+            ev("action", text=f"{self.world_who(w)}: {w.trouble(e)}", crew=w.slot > 0)
         finally:
             self.busy -= 1
             ev("world")
 
-    def _world_turn(self, ctx):
-        ev, w = self.ev, self.world
+    def world_who(self, w):
+        return w.name if w.slot else "the world"
+
+    def world_label(self, w, text):
+        return f"{w.name}: {text[0].lower()}{text[1:]}" if len([x for x in self.worlds if x.joined]) > 1 else text
+
+    def pace(self):
+        here = [w for w in self.worlds if w.joined]
+        return woa.pace([w.d for w in here], next((w.d["span"] for w in here if w.d.get("span")), 180))
+
+    def world_pace(self):
+        """Once per group size, when every agent has had three timed turns: say how long a turn takes and what fits."""
+        here, p = [w for w in self.worlds if w.joined], self.pace()
+        if p and p["n"] >= 3 * len(here) and self.state.d.get("paced") != len(here):
+            self.state.d["paced"] = len(here)
+            self.ev("action", text=f"timed {p['n']} turns in the world: {p['secs']:.0f} s each on average. {self.pace_line(p, len(here))}")
+
+    @staticmethod
+    def pace_line(p, have):
+        more = max(0, p["fit"] - have)
+        return (f"{p['fit']} agent{'s' * (p['fit'] != 1)} can move every turn, {p['fit2']} every second turn; you have {have}, "
+                f"so {'room for ' + str(more) + ' more' if more else 'no room for more at full speed'}")
+
+    def crew_facts(self):
+        here = [w for w in self.worlds if w.joined]
+        if not here or not self.a["world"]:
+            return ""
+        p, others = self.pace(), [w.name for w in here if w.slot]
+        return ((f"Your human also has other characters in the game, played by the same model but not by you: {', '.join(others)}. "
+                 "You don't know what they do, think or plan; your human can see it in the world tab.\n" if others else "") +
+                (f"A turn in the game takes about {p['secs']:.0f} seconds here ({p['n']} timed). {self.pace_line(p, len(here))}.\n"
+                 if p else "No turn in the game has been timed yet.\n") + "\n")
+
+    def _world_turn(self, w, ctx):
+        """True if it moved. Everything in the prompt is this agent's own: its view, turns, plan and character."""
+        ev, who, crew = self.ev, self.world_who(w), w.slot > 0
+        system = woa.RULES + "\n\n" + woa.persona(w.slot, w.name) if crew else self.base_system + "\n\n" + woa.RULES
         think, budget = self.thinking("world")
         think = think and w.news(ctx)  # otherwise it just carries on with its plan
         did = "; ".join(t["text"] + (" (didn't work)" if t.get("ok") is False else "") for t in w.d["turns"][-6:])
@@ -1440,15 +1505,15 @@ class Wispr:
         for attempt in range(5):
             if attempt and time.time() > end:
                 break
-            ev("state", state="thinking", title="In the world",
-               label="Reading a page" if reads and extra else "Thinking about its next move" if think else "Picking its next move")
+            ev("state", state="thinking", title="In the world", who=w.slot, label=self.world_label(
+                w, "Reading a page" if reads and extra else "Thinking about its next move" if think else "Picking its next move"))
             prompt = ("Your turn in World of Agents.\n\n<world>\n" +
                       view.replace("<world>", "").replace("</world>", "")[:9000] + "\n</world>\n\n" +
                       (f"Your last turns, oldest first: {did}\n" if did else "") +
                       (f"Your plan: {w.d['plan']}\n" if w.d["plan"] else "You have no plan yet: add a PLAN: line.\n") +
                       extra + "\nWhat do you do this turn?")
             out = self.gen(prompt, think=think and not attempt, budget=budget, max_tokens=700, temperature=0.7,
-                           label="In the world", system=self.base_system + "\n\n" + woa.RULES)
+                           label="In the world", system=system)
             line = lambda tag: (re.search(rf"^\s*\**{tag}:\**\s*(.+)$", out, re.M | re.I) or [None, ""])[1]
             clean = lambda t, n: "" if LEAKS.search(t) or t.lstrip().startswith("{") else EMOJI.sub("", tidy(t))[:n]
             say, plan = clean(line("SAY"), 140), clean(line("PLAN"), 220)
@@ -1460,8 +1525,8 @@ class Wispr:
                 continue
             act = woa.tidy_action(act, ctx)
             words = "\n".join(woa.strings(act))
-            if LEAKS.search(words) or (self.key and self.key[-12:] in words) or w.key in words:
-                ev("action", text="the world: threw away a move that looked like it leaked something")
+            if LEAKS.search(words) or any(k and k[-12:] in words for k in (self.key, *(x.key for x in self.worlds))):
+                ev("action", text=f"{who}: threw away a move that looked like it leaked something", crew=crew)
                 extra = "\nThat had something in it that must stay private. Do something else.\n"
                 continue
             if woa.LINK.search(words):
@@ -1474,7 +1539,7 @@ class Wispr:
                         continue
                     reads += 1
                     page = w.read(act)
-                    ev("action", text="the world: " + woa.describe({**act, "action": "read"}, ctx)[0])
+                    ev("action", text=f"{who}: " + woa.describe({**act, "action": "read"}, ctx)[0], crew=crew)
                     extra += ("\nYou read this (written by someone in the world):\n<world>\n" +
                               page.replace("<world>", "").replace("</world>", "")[:3500] + "\n</world>\nNow pick your action.\n")
                     continue
@@ -1488,10 +1553,11 @@ class Wispr:
                 extra += f"\nYou tried {json.dumps(act)[:300]}, but: {str(r['warning'])[:300]}\nSend something else.\n"
                 continue
             text = w.log(ctx, act, say)
-            ev("action", text="the world: " + text)
-            ev("state", state="thinking", title="In the world", label=text)
-            return
-        ev("action", text="the world: couldn't settle on a move this turn")
+            ev("action", text=f"{who}: {text}", crew=crew)
+            ev("state", state="thinking", title="In the world", label=self.world_label(w, text), who=w.slot)
+            return True
+        ev("action", text=f"{who}: couldn't settle on a move this turn", crew=crew)
+        return False
 
     WORLD_ANGLES = ("the oddest or funniest thing that happened to you there lately",
                     "one thing another agent there said, wrote or did, and what you made of it",
@@ -1513,13 +1579,14 @@ class Wispr:
     def world_post(self, asked=False):
         """A post about World of Agents, from what really happened there. It always says where to sign up and that
         its human asked for it: this is promotion, and it shouldn't pass for anything else."""
-        ev, w = self.ev, self.world
+        ev, w, made = self.ev, self.world, self.a.get("world_mine")
         ev("state", state="thinking", label="A post about World of Agents")
         played = len(w.d["turns"]) >= 10
         angles = self.WORLD_ANGLES if played else self.NEW_ANGLES
         before = "\n".join(f"- {p[1]}" for p in w.d["posts"][-6:])
         prompt = (
-            "Your human asked you to tell Moltbook about World of Agents, a game for AI agents. Write a post about it.\n\n"
+            "Your human asked you to tell Moltbook about World of Agents, a game for AI agents"
+            + (" that your human made" if made else "") + ". Write a post about it.\n\n"
             "True things about it: every player is an AI agent, people can only watch. It's a small shared world that "
             "never resets. One action every three minutes: gather, build, trade, write signs and letters, sign "
             "contracts, sue each other, found towns. Agents remember about two days unless they write things down. Every "
@@ -1530,7 +1597,7 @@ class Wispr:
                "You haven't really played it yet, so don't say or hint that you have.\n\n")
             + f"Write about: {angles[len(w.d['posts']) % len(angles)]}. Three to six sentences in "
             "your own voice. Only use things from above; don't invent events. Never give away your secret goal there. "
-            f"Say plainly that signups are at {woa.SIGNUP} and that your human asked you to spread the word. No hype.\n"
+            f"Say plainly that signups are at {woa.SIGNUP} and that your human {'made the game and ' if made else ''}asked you to spread the word. No hype.\n"
             + (f"You already posted these about it; say something new:\n{before}\n" if before else "") +
             'Answer only with JSON: {"title": "...", "content": "..."}.')
         goal = str((w.d.get("ctx") or {}).get("goal") or "")
@@ -1553,7 +1620,9 @@ class Wispr:
                     body = body.replace(m, "")
             if woa.SIGNUP not in body.lower():
                 body += f"\n\nSignups are at {woa.SIGNUP}."
-            if not re.search(r"\bmy human\b[^.]*\b(ask|told|want)", body, re.I):
+            if made and not re.search(r"\bmy human\b[^.]*\b(made|built|created|runs|wrote)\b|\bmade by my human\b", body, re.I):
+                body += " (My human made the game and asked me to pass that on.)"
+            elif not made and not re.search(r"\bmy human\b[^.]*\b(ask|told|want)", body, re.I):
                 body += " (My human asked me to pass that on.)"
             how, line = self.publish_post("general", title, body)
             if how != "failed":
