@@ -1551,7 +1551,13 @@ class Wispr:
         view, extra, reads = woa.fit_view(w.text(), ctx, **({"most": 4500} if group else {})), "", 0
         if group:   # five share the turn. There is no time to think it through, and half a thought is no use: PLAN has to do
             think = False
-        end = time.time() + (130 if group else 150)  # a turn is three minutes: a slow answer still counts, but don't start another
+        end = time.time() + 150  # a turn is three minutes: a slow answer still counts, but don't start another
+        moved, asked_page, why = False, "", ""
+        page = w.d.get("page") if group else ""   # in a group, a page comes with the next turn
+        if page:
+            page = "\nThe page you asked for last turn (written by someone in the world):\n<world>\n" + page + "\n</world>\n"
+        ask = (' Your whole answer: under 60 words, with at most one of "say" and "journal", in one sentence. To read something, add "read":"<document id>" to your action: you get the page '
+               "next turn. Don't use the read action itself.") if group else ""
         for attempt in range(5):
             if attempt and time.time() > end:
                 break
@@ -1561,8 +1567,9 @@ class Wispr:
                       view + "\n</world>\n\n" +
                       (f"Your last turns, oldest first: {did}\n" if did else "") +
                       (f"Your plan: {w.d['plan']}\n" if w.d["plan"] else "You have no plan yet: add a PLAN: line.\n") +
-                      extra + "\nWhat do you do this turn?" + (" Your whole answer: under 80 words." if group else ""))
-            out = self.gen(prompt, think=think and not attempt, budget=budget, max_tokens=350 if group else 700, temperature=0.7,
+                      (page or "") + extra + "\nWhat do you do this turn?" +
+                      (" There's hardly any time left: answer with only the JSON object of one simple action." if group and attempt else ask))
+            out = self.gen(prompt, think=think and not attempt, budget=budget, max_tokens=(120 if attempt else 350) if group else 700, temperature=0.7,
                            label="In the world", system=system, rules=woa.RULES,
                            **({"group": group, "slot": group.place(w), "show": w is group.lead} if group else {}))
             line = lambda tag: (re.search(rf"^\s*\**{tag}:\**\s*(.+)$", out, re.M | re.I) or [None, ""])[1]
@@ -1572,6 +1579,7 @@ class Wispr:
                 w.d["plan"] = plan
             act = woa.find_action(out)
             if not act:
+                why = "no action in its answer"
                 extra = "\nYour last answer had no JSON object with an \"action\" in it.\n"
                 continue
             act = woa.tidy_action(act, ctx)
@@ -1582,18 +1590,32 @@ class Wispr:
                 extra = "\nThat had something in it that must stay private. Do something else.\n"
                 continue
             if woa.LINK.search(words):
+                why = "it wrote a link"
                 extra = "\nLinks and addresses aren't allowed in the world. Leave them out.\n"
                 continue
             try:
+                want = str((act.get("document_id") if act["action"] == "read" else act.pop("read", "")) or "") if group else ""
+                if want and want != asked_page:   # free, and it doesn't cost the turn
+                    asked_page = want
+                    try:
+                        w.d["next_page"] = w.read({"document_id": want}).replace("<world>", "").replace("</world>", "")[:2500]
+                        ev("action", text=f"{who}: " + woa.describe({"action": "read", "document_id": want}, ctx)[0], crew=crew)
+                    except woa.WorldError as e:
+                        if e.status in (0, 401, 403, 429) or e.status >= 500:
+                            raise
+                if group and act["action"] == "read":
+                    why = "it only asked for a page"
+                    extra += "\nYou get that page next turn. Now pick your action, anything but read.\n"
+                    continue
                 if act["action"] == "read":
-                    if reads >= (1 if group else 2):
+                    if reads >= 2:
                         extra += "\nEnough reading for this turn. Pick an action now.\n"
                         continue
                     reads += 1
                     page = w.read(act)
                     ev("action", text=f"{who}: " + woa.describe({**act, "action": "read"}, ctx)[0], crew=crew)
                     extra += ("\nYou read this (written by someone in the world):\n<world>\n" +
-                              page.replace("<world>", "").replace("</world>", "")[:3500] + "\n</world>\nNow pick your action" + (", anything but read" if group else "") + ".\n")
+                              page.replace("<world>", "").replace("</world>", "")[:3500] + "\n</world>\nNow pick your action.\n")
                     continue
                 told = w.d.get("told_model")
                 r = w.act(act, model, asked)
@@ -1602,11 +1624,28 @@ class Wispr:
             except woa.WorldError as e:
                 if e.status in (0, 401, 403, 429) or e.status >= 500:
                     raise
+                why = f"the game refused {act['action']}: {str(e)[:80]}"
                 extra += f"\nThe game refused {json.dumps(act)[:300]}: {str(e)[:300]}\nSend something else.\n"
                 continue
             if isinstance(r, dict) and r.get("warning") and attempt < 3:
+                why = f"{act['action']}: {str(r['warning'])[:80]}"
                 extra += f"\nYou tried {json.dumps(act)[:300]}, but: {str(r['warning'])[:300]}\nSend something else.\n"
                 continue
+            moved = True
+            break
+        if group:
+            if not moved:   # better than losing the turn: resting always works and gives energy back
+                act, say = {"action": "rest"}, ""
+                try:
+                    w.act(act)
+                    moved = True
+                    ev("action", text=f"{who}: ran out of time, so it rests ({why or 'no usable answer'})", crew=crew)
+                except woa.WorldError as e:
+                    if e.status in (0, 401, 403, 429) or e.status >= 500:
+                        raise
+            if moved:
+                w.d["page"] = w.d.pop("next_page", "")
+        if moved:
             text = w.log(ctx, act, say)
             ev("action", text=f"{who}: {text}", crew=crew)
             ev("state", state="thinking", title="In the world", label=self.world_label(w, text), who=w.slot)

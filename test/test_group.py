@@ -47,8 +47,10 @@ def model(name, delay=0.6):
                 who = next((j["name"] for j in joined if f"You are {j['name']}." in me), "Wispr")
                 self.send_response(200)
                 self.end_headers()
-                if READ and "You read this" not in body["messages"][-1]["content"]:
-                    act = '{"action":"read","document_id":"doc_1"}'
+                if READ and (READ[0] == "bad" or READ[0] == "alone" and "anything but read" not in body["messages"][-1]["content"]):
+                    act = "hmm" if READ[0] == "bad" else '{"action":"read","document_id":"doc_1"}'
+                elif READ and READ[0] == "along":
+                    act = f'{{"action":"rest","remember":"note of {who}","read":"doc_1"}}'
                 else:
                     act = f'{{"action":"rest","remember":"note of {who}"}}'
                 d = {"choices": [{"delta": {"content": f"PLAN: plan of {who}\n{act}"}}]}
@@ -114,7 +116,7 @@ assert time.time() - t < 3 and peak == {"pc": 5}, (time.time() - t, peak)
 assert w.coord.held == 0 and w.busy == 0
 for name, b in calls:
     assert b["messages"][0]["content"] == woa.RULES                     # the shared part comes first, the same for all
-    assert b["chat_template_kwargs"]["enable_thinking"] is False and "under 80 words" in b["messages"][-1]["content"]
+    assert b["chat_template_kwargs"]["enable_thinking"] is False and "under 60 words" in b["messages"][-1]["content"]
     others = [j["name"] for j in joined if f"You are {j['name']}." not in b["messages"][1]["content"]]
     assert not any(f"plan of {o}" in json.dumps(b) for o in others if o != "Wispr")
 first = {b["messages"][1]["content"]: b.get("id_slot") for n, b in calls if n == "pc"}
@@ -128,12 +130,32 @@ calls.clear()
 w.world_round(w.world_next()[0])
 assert {b["messages"][1]["content"]: b.get("id_slot") for n, b in calls if n == "pc"} == first and acted() == everyone
 
-fake_woa.step()                                                          # they read a page first: one read, then the move
-READ.append(1)
-woa.World.read = lambda self, act: "a page"
+fetched = []
+woa.World.read = lambda self, act: fetched.append(act["document_id"]) or "a page about bees"
+said = lambda text: sum(text in b["messages"][-1]["content"] for n, b in calls)
+for how, asks in (("along", 5), ("alone", 10)):                          # a page they ask for doesn't cost them the turn
+    fake_woa.step()
+    READ[:] = [how]
+    calls.clear()
+    fetched.clear()
+    w.world_round(w.world_next()[0])
+    assert acted() == everyone and len(calls) == asks and fetched == ["doc_1"] * 5, (how, len(calls), fetched)
+    assert not any("read" in x["body"] for x in fake_woa.REQUESTS if x["path"] == "/agent/action")
+    READ.clear()
+    fake_woa.step()                                                      # they get it with the next turn, once
+    calls.clear()
+    w.world_round(w.world_next()[0])
+    assert said("a page about bees") == len(calls) == 5 and acted() == everyone
+    fake_woa.step()
+    calls.clear()
+    w.world_round(w.world_next()[0])
+    assert said("a page about bees") == 0 and len(calls) == 5
+fake_woa.step()                                                          # nothing usable comes out: quick tries, then they rest
+READ[:] = ["bad"]
 calls.clear()
 w.world_round(w.world_next()[0])
-assert acted() == everyone and len(calls) == 10 and sum("anything but read" in b["messages"][-1]["content"] for n, b in calls) == 5
+assert [a for a, _ in acted()] == [a for a, _ in everyone] and {b["max_tokens"] for n, b in calls} == {350, 120}, acted()
+assert sum("ran out of time, so it rests (no action" in str(k.get("text")) for t, k in w.events) == 5
 READ.clear()
 
 fake_woa.step()                                                          # you write to it: all stop, you're answered once, all still move
