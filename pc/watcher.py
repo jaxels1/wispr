@@ -252,11 +252,13 @@ def in_hours(now, start, end):
     return start <= now < end if start < end else now >= start or now < end
 
 
-def decide(cfg, idle, game, gpu_busy, now, paused):
-    """(state, note, lend) for the ThinkPad and the window."""
+def decide(cfg, idle, game, gpu_busy, now, paused, full=False):
+    """(state, note, lend) for the ThinkPad and the window. full = the Full power button: only a game stops it."""
     need = cfg["idle_minutes"] * 60
     if game:
         return "gaming", f"{os.path.splitext(game)[0]}, left alone", False
+    if full:
+        return "idle", "full power", True
     away = idle >= need
     if gpu_busy:
         return "busy", "GPU busy, left alone", False
@@ -287,7 +289,7 @@ class App:
             self.cfg = {**DEFAULTS, **tomllib.loads(f.read())}
         self.port = self.cfg.get("app_port", 47055)
         self.wake, self.quitting = threading.Event(), False
-        self.pause_until = 0
+        self.pause_until, self.full = 0, False   # full: the Full power button, until Stop or a restart
         self.status = {"state": "busy", "note": "starting", "lending": False, "gpu": 0, "ram": 0}
         self.problem, self.programs, self.idle = None, [], 0   # problem: None = not tried yet, "" = connected
 
@@ -309,6 +311,10 @@ class App:
 
     def pause(self, minutes):
         self.pause_until = time.time() + minutes * 60 if minutes else 0
+        self.wake.set()
+
+    def full_power(self, on):
+        self.full, self.pause_until = on, 0
         self.wake.set()
 
     def quit(self):
@@ -333,7 +339,7 @@ class App:
         return {"app": "wispr-pc", **{k: c[k] for k in DEFAULTS}, **self.status, "idle_s": int(self.idle),
                 "problem": self.problem, "paused_s": max(0, int(self.pause_until - time.time())),
                 "thinkpad": re.sub(r"^https?://|:\d+/?$", "", c["coordinator"]),
-                "login": os.path.exists(self.login_files()[0]), "programs": self.programs}
+                "full": self.full, "login": os.path.exists(self.login_files()[0]), "programs": self.programs}
 
     def show(self):
         for base in ("ProgramFiles(x86)", "ProgramFiles"):
@@ -347,6 +353,7 @@ class App:
     def menu(self):
         paused = self.pause_until > time.time()
         return [("Settings", self.show),
+                ("Stop full power", lambda: self.full_power(False)) if self.full else ("Full power", lambda: self.full_power(True)),
                 ("Resume helping", lambda: self.pause(0)) if paused else ("Pause for 1 hour", lambda: self.pause(60)),
                 ("Quit", self.quit)]
 
@@ -375,12 +382,13 @@ class App:
         util, gmem = gpu_counters()
         full, fg = foreground_fullscreen()
         game = next((g for g in cfg["games"] if g in procs), None)
-        if not game and full and fg and fg not in never_games and idle < cfg["idle_minutes"] * 60:
+        power = self.full
+        if not game and not power and full and fg and fg not in never_games and idle < cfg["idle_minutes"] * 60:
             game = fg
         if sum(v for pid, v in util.items() if pid not in mine) >= cfg["gpu_busy_percent"]:
             last_heavy = time.time()
         state, note, lend = decide(cfg, idle, game, time.time() - last_heavy < 60, time.strftime("%H:%M"),
-                                   self.pause_until > time.time())
+                                   self.pause_until > time.time(), power)
         ram = sum(m for lst in procs.values() for pid, m in lst if pid in mine) / 2**20
         if ram > cfg.get("ram_limit_gb", 2.5):
             lender.stop()  # started again on the next round
@@ -389,13 +397,13 @@ class App:
             lender.start()
         elif not lend and lender.running():
             lender.stop()
-        keep_awake(lend and cfg["keep_awake_while_lending"])
+        keep_awake(lend and (power or cfg["keep_awake_while_lending"]))
         mine = lender.pids()
         self.status = {"state": state, "note": note + (", helping" if lend else ""), "lending": bool(mine),
                        "gpu": round(sum(v for pid, v in gmem.items() if pid in mine) / 2**30, 1),
                        "ram": round(ram, 1)}
         self.programs = sorted(p for p in procs if p.endswith(".exe"))
-        problem = report(cfg["coordinator"], {**self.status, "layers": LAYERS.get(cfg["lend_gb"], 9)})
+        problem = report(cfg["coordinator"], {**self.status, "layers": LAYERS[max(LAYERS)] if power else LAYERS.get(cfg["lend_gb"], 9)})
         if problem != self.problem:
             print(time.ctime(), "ThinkPad:", problem or "connected", flush=True)
         self.problem = problem
@@ -443,6 +451,8 @@ def handler(app):
                     app.change(body)
                 elif self.path == "/pause":
                     app.pause(60 if body.get("on") else 0)
+                elif self.path == "/full":
+                    app.full_power(bool(body.get("on")))
                 elif self.path == "/login":
                     app.set_login(bool(body.get("on")))
                 elif self.path == "/quit":

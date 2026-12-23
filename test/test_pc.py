@@ -32,6 +32,9 @@ for change, idle, game, gpu, now, paused, want in (
         ({"hours_from": "09:00"}, 700, None, False, "03:00", False, ("idle", True))):
     s, note, lend = w.decide({**base, **change}, idle, game, gpu, now, paused)
     assert (s, lend) == want, (change, idle, note)
+off = {**base, "lend": False, "hours_from": "22:00", "hours_to": "07:00"}
+assert w.decide(off, 5, None, True, "12:00", True, True)[::2] == ("idle", True)          # full power beats everything
+assert w.decide(off, 5, "cs2.exe", False, "12:00", False, True)[::2] == ("gaming", False)  # except a game
 for bad in ({"lend": 1}, {"idle_minutes": 0}, {"idle_minutes": True}, {"lend_gb": 8}, {"hours_from": "25:00"}, {"games": ["a/b.exe"]},
             {"games": ["x"]}, {"thinkpad": "a b"}, {"llama_dir": "C:/"}, {"rpc_exe": "x.exe"}, {"coordinator": "http://x"}):
     try:
@@ -120,15 +123,25 @@ try:
     refuse.clear()
     call("/pause", {"on": False})
     until(lambda v: v["lending"], "resuming")
-    call("/set", {"lend_gb": 3, "thinkpad": "127.0.0.1", "games": ["Foo Bar.exe"]})
+    call("/set", {"lend_gb": 3, "games": ["Foo Bar.exe"]})
     with open(path, encoding="utf-8") as f:
         saved = tomllib.loads(f.read())
     assert saved["lend_gb"] == 3 and saved["games"] == ["foo bar.exe"] and saved["servers"] == cfg["servers"]
-    assert saved["coordinator"] == "http://127.0.0.1:8090"
+    assert w.clean({"thinkpad": "10.0.0.7"}) == {"coordinator": "http://10.0.0.7:8090"}
     assert call("/login", {"on": False})[1]["login"] is False and os.path.exists(os.path.join(tmp, "Wispr watcher.lnk"))
     assert call("/login", {"on": True})[1]["login"] is True and not os.path.exists(os.path.join(tmp, "Wispr watcher.lnk"))
     call("/set", {"lend": False})
     until(lambda v: not v["lending"], "turning off")
+    call("/full", {"on": True})
+    until(lambda v: v["lending"] and v["full"], "full power")
+    for _ in range(30):
+        if seen[-1]["layers"] == 10:
+            break
+        time.sleep(0.3)
+    assert seen[-1]["layers"] == 10 and helpers() == 1
+    call("/full", {"on": False})
+    until(lambda v: not v["lending"] and not v["full"], "stopping full power")
+    assert helpers() == 0
     call("/set", {"lend": True})
     until(lambda v: v["lending"], "turning on")
     app.kill()   # a crash: Windows must take the helper down with it

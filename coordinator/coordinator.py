@@ -233,7 +233,7 @@ class Runner:
         if mode == "big":
             host = self.cfg["pc"]["host"]
             cmd += ["--rpc", ",".join(f"{host}:{p}" for p in m.get("rpc_ports", [47052]))]
-            cmd += ["-ngl", str(self.pc.get("layers") or m.get("gpu_layers", 9))]
+            cmd += ["-ngl", str(self.big_layers())]
             if m.get("tensor_split"):
                 cmd += ["--tensor-split", str(m["tensor_split"])]
         elif engine == "igpu":
@@ -242,6 +242,9 @@ class Runner:
             cmd += IGPU_FIT[min(fit if fit is not None else self.igpu_fit, len(IGPU_FIT) - 1)][1]
         cmd += shlex.split(L.get("extra_args", "")) + shlex.split(m.get("extra_args", ""))
         return cmd
+
+    def big_layers(self):
+        return self.pc.get("layers") or self.cfg["big"].get("gpu_layers", 9)
 
     def healthy(self):
         try:
@@ -296,6 +299,7 @@ class Runner:
         env["LD_LIBRARY_PATH"] = libdir + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
         self.proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env)
         self.mode, self.engine = mode, (engine if mode == "solo" else "cpu")
+        self.loaded_layers = self.big_layers() if mode == "big" else None
         deadline = time.time() + self.cfg[mode].get("load_timeout_s", 1800 if mode == "big" else 600)
         while time.time() < deadline:
             if self.proc.poll() is not None:
@@ -328,6 +332,8 @@ class Runner:
             running = self.proc and self.proc.poll() is None and self.healthy()
             if running and self.reload_wanted and self.mode == "solo" and not self.leases:
                 self.reload_wanted, running = False, False
+            if running and want == self.mode == "big" and self.loaded_layers != self.big_layers() and not self.leases:
+                running, why = False, "the PC lends a different amount now"
             if not (running and self.mode == want):
                 print(time.strftime("%H:%M:%S"), f"loading {want} mode ({why})", flush=True)
                 if want == "big":

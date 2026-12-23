@@ -36,7 +36,7 @@ Then Settings > Model > **Download** (35 GB). It prints the ThinkPad's address, 
     powershell -ExecutionPolicy Bypass -File setup-pc.ps1 -ThinkPad THINKPAD-ADDRESS
 
 This installs **Wispr PC**, a small app in the tray that starts when you sign in. Its window sets when Wispr may use the
-PC (minutes away, hours, or even while you're using it), how much graphics memory to lend, and which games keep it off.
+PC (minutes away, hours, or even while you're using it), how much graphics memory to lend, and which games keep it off. **Full power** lends the card right now, until **Stop**.
 Run the same command again to update it; your settings stay.
 
 Your PC's name: Settings > System > About > Device name. After a Windows Update restart, Wispr

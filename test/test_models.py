@@ -136,6 +136,13 @@ for sky, mode in (("/" * 80, "solo"), ("Blue.", "big")):
     got = r.ensure()
     assert got["mode"] == mode, got
     assert (r.big_blocked_until > time.time() + 5 * 3600) == (mode == "solo")
+    if mode == "big":   # the PC now lends more: load again with that, but only once nobody is using the model
+        r.pc["layers"], first = 10, r.proc
+        r.ensure()
+        assert r.proc is first
+        r.leases = 0
+        r.ensure()
+        assert r.proc is not first and r.loaded_layers == 10 and r.mode == "big"
     r.stop()
 assert any("nonsense" in t for t in Hub.said)
 print("models: ok")
