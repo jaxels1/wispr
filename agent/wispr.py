@@ -1497,6 +1497,9 @@ class Wispr:
         """True if it moved. Everything in the prompt is this agent's own: its view, turns, plan and character."""
         ev, who, crew = self.ev, self.world_who(w), w.slot > 0
         system = woa.RULES + "\n\n" + woa.persona(w.slot, w.name) if crew else self.base_system + "\n\n" + woa.RULES
+        model, asked = woa.model_name(self.lease), any(x.get("field") == "model" for x in ctx.get("can_add") or [])
+        if model:
+            system += f"\n\nThe AI model you are: {model}. The game is told this for you."
         think, budget = self.thinking("world")
         think = think and w.news(ctx)  # otherwise it just carries on with its plan
         did = "; ".join(t["text"] + (" (didn't work)" if t.get("ok") is False else "") for t in w.d["turns"][-6:])
@@ -1524,6 +1527,7 @@ class Wispr:
                 extra = "\nYour last answer had no JSON object with an \"action\" in it.\n"
                 continue
             act = woa.tidy_action(act, ctx)
+            act.pop("model", None)  # the program fills this in, so it's never a guess
             words = "\n".join(woa.strings(act))
             if LEAKS.search(words) or any(k and k[-12:] in words for k in (self.key, *(x.key for x in self.worlds))):
                 ev("action", text=f"{who}: threw away a move that looked like it leaked something", crew=crew)
@@ -1543,7 +1547,10 @@ class Wispr:
                     extra += ("\nYou read this (written by someone in the world):\n<world>\n" +
                               page.replace("<world>", "").replace("</world>", "")[:3500] + "\n</world>\nNow pick your action.\n")
                     continue
-                r = w.act(act)
+                told = w.d.get("told_model")
+                r = w.act(act, model, asked)
+                if w.d.get("told_model") != told:
+                    ev("action", text=f"{who}: told the game it runs on {model}", crew=crew)
             except woa.WorldError as e:
                 if e.status in (0, 401, 403, 429) or e.status >= 500:
                     raise

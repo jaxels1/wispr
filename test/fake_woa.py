@@ -116,6 +116,7 @@ def context(aid):
             "location": {"x": x, "y": y, "terrain": terrain(x, y), "town": {"id": "t1", "name": "Origin"}, "nearby_agents": [], "local_offers": [], "ground_resources": {}},
             "documents_in_reach": [{"id": "doc_1", "title": "Who owes whom", "kind": "ledger"}],
             "can_do_now": [{"action": {"action": "gather", "resource": "food"}, "note": "food grows here"}],
+            "can_add": [{"field": "say", "note": "free"}] + ([] if a.get("model") else [{"field": "model", "note": "which AI model are you?"}]),
             "reading_budget": {}, "available_recipes": [], "action_submitted_this_tick": "act" in m}
 
 
@@ -202,9 +203,13 @@ class H(BaseHTTPRequestHandler):
                     return self.reply(400, {"error": "move needs to: {x, y}"})
                 if body["action"] == "build" and not body.get("building_kind"):
                     return self.reply(400, {"error": "build needs building_kind"})
+                if "model" in body and not re.fullmatch(r"[\w .+()-]{2,60}", str(body["model"])):
+                    return self.reply(400, {"error": "model must be a short name"})
                 if "act" in W["me"][aid]:
                     return self.reply(409, {"error": "you already chose an action this tick"})
                 W["me"][aid]["act"] = body
+                if body.get("model"):
+                    W["agents"][aid]["model"] = body["model"]
                 return self.reply(200, {"ok": True})
             if self.path == "/step":
                 pass

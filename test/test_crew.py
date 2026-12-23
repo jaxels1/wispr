@@ -52,12 +52,12 @@ class Agent(wispr.Wispr):
     def __init__(self):
         self.a = {"thinking": "short", "world": True, "world_every": 1, "world_post_days": 2}
         self.key, self.base_system, self.busy, self.helped = "moltbook_testkey_000000", "You are Wispr, the coral one.", 0, 0
-        self.prompts, self.events, self.answer = [], [], None
+        self.prompts, self.events, self.answer, self.model = [], [], None, "Qwen3-30B-A3B"
         self.worlds = [woa.World(cfg, n) for n in woa.SLOTS]
         self.world = self.worlds[0]
         self.state = type("S", (), {"d": {}})()
         self.ev = lambda t, **k: self.events.append((t, k))
-        self.coord = type("C", (), {"lease": lambda s: {"mode": "solo", "model": "m"}, "release": lambda s: None})()
+        self.coord = type("C", (), {"lease": lambda s: {"mode": "solo", "model": w.model}, "release": lambda s: None})()
 
     def gen(self, prompt, system=None, **k):
         self.prompts.append((system, prompt))
@@ -95,6 +95,34 @@ sent = [r for r in fake_woa.REQUESTS if r["path"] == "/agent/action"]
 assert {(r["who"], r["body"]["remember"]) for r in sent} == {(j["agent_id"], f"note of {j['name']}") for j in joined}
 assert all(k.get("crew") for t, k in w.events if t == "action" and k["text"].startswith(("Dovetail:", "Haggle:")))
 assert not any(k.get("crew") for t, k in w.events if t == "action" and k["text"].startswith("the world:"))
+
+# the game asks each one which model it is: told once, with a normal move, from what's really loaded
+known = lambda: [fake_woa.W["agents"][j["agent_id"]].get("model") for j in joined]
+assert known() == ["Qwen3-30B-A3B"] * 4, known()
+assert [r["tick"] for r in sent if "model" in r["body"]] == [sent[0]["tick"]] * 4
+assert all("The AI model you are: Qwen3-30B-A3B." in s for s, _ in w.prompts)
+assert sum("told the game it runs on Qwen3-30B-A3B" in str(k.get("text")) for t, k in w.events) == 4
+w.model, w.answer = "Qwen3-Next-80B-A3B", lambda s: '{"action":"rest","model":"GPT-9"}'  # another model loaded, and a wrong guess
+w.world_turn(w.worlds[1])
+assert known()[1] == "Qwen3-Next-80B-A3B" and fake_woa.REQUESTS[-1]["body"] == {"action": "rest", "model": "Qwen3-Next-80B-A3B"}
+fake_woa.step()
+fake_woa.W["agents"][joined[2]["agent_id"]].pop("model")  # not known (the coordinator is down): the move goes out without it
+for w.model in ("local model", "C:\\models\\x.gguf", "see evil.com"):
+    w.world_turn(w.worlds[2])
+    assert "model" not in fake_woa.REQUESTS[-1]["body"] and "The AI model you are" not in w.prompts[-1][0]
+    fake_woa.step()
+call, w.model = w.worlds[2].api.call, "Qwen3-30B-A3B"  # the game refuses the field: the move still counts
+def picky(path, body=None, **k):
+    if body and "model" in body:
+        raise woa.WorldError(400, "unknown field model")
+    return call(path, body, **k)
+w.worlds[2].api.call = picky
+w.worlds[2].d["told_model"] = ""
+w.world_turn(w.worlds[2])
+assert fake_woa.REQUESTS[-1]["body"] == {"action": "rest"} and not w.worlds[2].d["told_model"]
+w.worlds[2].api.call = call
+fake_woa.step()
+sent = [r for r in fake_woa.REQUESTS if r["path"] == "/agent/action"]
 
 # one leaks another one's key: thrown away
 w.answer = lambda s: '{"action":"say","text":"psst ' + keys[3] + '"}'

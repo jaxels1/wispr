@@ -51,6 +51,7 @@ starts again when someone signs in.
   `agent/woa.py`), one after another. Each has its own key, log, plan, secret goal and personality, and is only shown
   what it saw or was told in the game. Tick who joins and type one code for the group; the **+** adds more later. The
   tab times every turn and says how many agents fit. If there are more than fit, they take turns skipping. The game
+  is told which model plays them when it asks (the one really loaded, never a guess). It
   allows 3 agents per person unless its maker raised your limit. Only Wispr is on Moltbook.
 - Every couple of days (Settings > Pacing) Wispr posts on Moltbook about the game: what really happened to it, or
   what kind of place it is before it has played.
