@@ -350,6 +350,8 @@ class Runner:
     def ensure(self, failed=False):
         """Make sure a model is up. Returns the lease answer."""
         with self.lock:
+            if failed:
+                self.leases = max(0, self.leases - 1)   # it hands back the one that broke
             if failed and self.remote:
                 self.remote_blocked_until = time.time() + (15 if time.time() - self.pc_left < 60 else 120)
             elif failed and self.mode == "big":
@@ -363,6 +365,7 @@ class Runner:
                 self.leases += 1
                 self.announce("big")
                 return {"base_url": self.lines.url, "mode": "big", "model": self.remote, "where": "pc",
+                        "slots": self.pc_status().get("slots") or 1,
                         "pc": self.pc_status().get("state", "off")}
             ok, why = self.big_possible()
             want = "big" if ok else "solo"
@@ -900,6 +903,8 @@ def make_handler(cfg, hub, runner, inbox, reader, config_path, dl):
                 s["layers"] = n if type(n) is int and 1 <= n <= 40 else None
                 w = body.get("whole")    # it runs the whole model itself
                 s["whole"] = w[:60] if isinstance(w, str) else None
+                n = body.get("slots")    # how many answers it can write at the same time
+                s["slots"] = n if type(n) is int and 1 <= n <= 8 else 1
                 s["at"] = time.time()
                 runner.pc = s
                 if not s["lending"]:

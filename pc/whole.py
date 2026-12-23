@@ -7,6 +7,7 @@ reads the rest when it's needed. The server listens on this PC only. The app ope
 import ctypes
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -17,8 +18,13 @@ import urllib.request
 
 NAME = "Qwen4-35B-A3B"
 FILE = "Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf"
-EXPERTS = {4: 700, 5: 1700, 6: 2700}   # graphics memory to lend (GB) -> MiB of it for experts; the rest needs 3.3 GB
-LINES = 3                              # connections kept open to the ThinkPad
+LEND = (4, 5, 6)                       # graphics memory it may use, in GB
+FIXED = 3760                           # MiB of that for everything but the cache of the most used experts
+MOST = 1100                            # MiB of that cache. More is hardly faster, and leaves no room for what you open later
+SPARE = 600                            # MiB to leave free. If it doesn't all fit on the card, reading takes 3 times as long
+NO_LIMIT = str(2**64 - 1)              # lets llama.cpp use its reading memory as extra cache while it writes
+SLOTS = 5                              # answers it writes at the same time
+LINES = 8                              # connections kept open to the ThinkPad
 
 
 def pump(a, b):
@@ -77,7 +83,7 @@ class Whole:
 
     def __init__(self, cfg, folder, tie, expand):
         self.cfg, self.folder, self.tie, self.expand = cfg, folder, tie, expand
-        self.proc, self.cmd, self.ready, self.note, self.retry_at, self.fails = None, None, False, "", 0, 0
+        self.proc, self.gb, self.ready, self.note, self.retry_at, self.fails = None, None, False, "", 0, 0
         self.lines = 0
         self.lock = threading.Lock()
 
@@ -92,12 +98,26 @@ class Whole:
     def port(self):
         return self.cfg.get("model_port", 47060)
 
-    def command(self, gb):
+    def room(self, gb):
+        """MiB for the most used experts: what's allowed, or less if other programs already use the card."""
+        exe = os.path.join(self.expand(self.cfg["llama_dir"]), "llama-server.exe")
+        try:
+            out = subprocess.run([exe, "--list-devices"], capture_output=True, text=True, timeout=20, stdin=subprocess.DEVNULL,
+                                 creationflags=0x08000000 if sys.platform == "win32" else 0)
+            free = int(re.search(re.escape(self.device()) + r":.*?(\d+) MiB free", out.stdout + out.stderr)[1])
+        except (OSError, subprocess.TimeoutExpired, TypeError):
+            free = 5300
+        return max(300, min(gb * 1024 - FIXED, free - SPARE - FIXED, MOST))
+
+    def device(self):
+        return self.cfg["servers"][0].get("device") or "Vulkan0"
+
+    def command(self, cache):
         exe = os.path.join(self.expand(self.cfg["llama_dir"]), self.cfg.get("server_exe", "llama-server.exe"))
         return [*([sys.executable] if exe.endswith(".py") else []), exe, "-m", self.model(), "--host", "127.0.0.1",
-                "--port", str(self.port), "-c", "16384", "-np", "1", "--jinja", "--reasoning-format", "deepseek",
-                "-dev", self.cfg["servers"][0].get("device") or "Vulkan0", "-ngl", "99", "-cmoe",
-                "--moe-cache-mib", str(EXPERTS[min(max(gb, 4), 6)]), "-b", "4096", "-ub", "4096",
+                "--port", str(self.port), "-c", "20480", "-np", str(SLOTS), "--kv-unified", "--jinja", "--reasoning-format", "deepseek",
+                "-dev", self.device(), "-ngl", "99", "-cmoe", "-ctk", "q8_0", "-ctv", "q8_0",
+                "--moe-cache-mib", str(cache), "-b", "4096", "-ub", "2048",
                 "--load-mode", "mmap", "--lazy-mode", "on", "-ot", "per_layer_token_embd=CPU", "--no-repack", "--no-warmup",
                 "--cache-ram", "1536", "--ctx-checkpoints", "8"]   # each agent's rules stay read between its turns
 
@@ -106,29 +126,30 @@ class Whole:
 
     def want(self, on, gb):
         """Start, stop or restart it as needed. Returns a few words when it's not ready, or ""."""
-        cmd = self.command(gb)
         if self.proc and self.proc.poll() is not None:
             self.fails += 1
             self.retry_at = time.time() + min(30 * 2**self.fails, 1800)
             print(time.ctime(), f"{NAME} stopped by itself (code {self.proc.returncode}); see model.log", flush=True)
             self.stop()
-        if not on or (self.proc and self.cmd != cmd):
+        if not on or (self.proc and self.gb != gb):
             self.stop()
         if not on:
             return ""
         if not self.proc:
             if time.time() < self.retry_at:
                 return self.note or f"{NAME} failed, trying again soon"
+            cmd = self.command(self.room(gb))
             path = os.path.join(self.folder, "model.log")
             log = open(path, "wb" if os.path.exists(path) and os.path.getsize(path) > 5_000_000 else "ab")
             log.write(f"\n==== {time.ctime()} {' '.join(cmd)}\n".encode())
             log.flush()
-            self.proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+            env = {**os.environ, **{f"GGML_VK_{k}": NO_LIMIT for k in ("FORCE_MAX_ALLOCATION_SIZE", "FORCE_MAX_BUFFER_SIZE", "SUBALLOCATION_BLOCK_SIZE")}}
+            self.proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env,
                                          creationflags=0x08000000 | 0x4000 if sys.platform == "win32" else 0)   # no window, low priority
             log.close()
             self.tie(self.proc)
             limit_memory(self.proc, self.cfg.get("model_ram_gb", 3))
-            self.cmd, self.note = cmd, ""
+            self.gb, self.note = gb, ""
             threading.Thread(target=self.check, args=(self.proc,), daemon=True).start()
         return "" if self.ready else f"loading {NAME}"
 

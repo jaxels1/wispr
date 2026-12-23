@@ -31,7 +31,7 @@ class Lines:
         done = threading.Event()
         with self.cv:
             self.free.append((conn, done, time.time()))
-            while len(self.free) > 8:   # never collect them without end
+            while len(self.free) > 16:   # never collect them without end
                 self.free.pop(0)[1].set()
             self.cv.notify()
         done.wait(3600)

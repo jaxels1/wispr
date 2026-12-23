@@ -24,7 +24,7 @@ class OverThought(Exception):
 
 
 def chat(base_url, messages, on_think=None, on_say=None, think=True, max_tokens=1200, temperature=0.7, timeout=900,
-         stop=None, on_progress=None, think_budget=None):
+         stop=None, on_progress=None, think_budget=None, slot=None):
     """Returns dict(reasoning, content, tokens, seconds, tps).
 
     Thinking arrives either as `reasoning_content` deltas (llama-server --reasoning-format deepseek)
@@ -34,6 +34,8 @@ def chat(base_url, messages, on_think=None, on_say=None, think=True, max_tokens=
     body = {"messages": msgs, "stream": True, "max_tokens": max_tokens, "temperature": temperature,
             "top_p": 0.9, "chat_template_kwargs": {"enable_thinking": bool(think)},
             "return_progress": True}  # llama-server reports how far it has read a long prompt
+    if slot is not None:   # each player keeps its own place in the model server, so its rules stay read
+        body["id_slot"] = slot
     if think and think_budget:   # llama-server ends the thinking itself, so the prompt isn't read a second time
         body.update(reasoning_budget_tokens=int(think_budget), reasoning_budget_message="\nThat's enough thinking. My answer:\n")
     u = urllib.parse.urlsplit(base_url.rstrip("/"))

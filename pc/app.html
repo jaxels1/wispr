@@ -95,7 +95,7 @@ async function send(path, body) {
   } catch (e) { $('msg').textContent = "Not saved: " + e.message; draw(s, true); return false; }
 }
 function busy() {   // one plain sentence about what the card is doing for Wispr
-  if (s.whole) return s.lending ? 'Qwen4 runs on this PC, using up to 6 GB of your card and 3 GB of memory.' : s.note.includes('loading') ? 'Qwen4 is loading from your drive. This takes about a minute.' : 'Qwen4 had a problem: ' + s.note.split(', ').pop() + '.';
+  if (s.whole) return s.lending ? 'Qwen4 runs on this PC, using up to 5 GB of your card and 3 GB of memory.' : s.note.includes('loading') ? 'Qwen4 is loading from your drive. This takes about a minute.' : 'Qwen4 had a problem: ' + s.note.split(', ').pop() + '.';
   return s.gpu >= 1 ? 'Wispr is using your graphics card, up to 6 GB.' : 'Your card is ready for Wispr. Big mode loads when it next needs to think.';
 }
 function words() {

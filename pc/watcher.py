@@ -215,7 +215,7 @@ def clean(changes):
             if isinstance(v, bool) or not isinstance(v, int) or not low <= v <= high:
                 raise ValueError(f"pick a whole number from {low} to {high}")
         elif key == "lend_gb":
-            if v not in whole.EXPERTS:
+            if v not in whole.LEND:
                 raise ValueError("pick 4, 5 or 6 GB")
         elif key in ("hours_from", "hours_to"):
             if not isinstance(v, str) or not re.fullmatch(r"(([01]\d|2[0-3]):[0-5]\d)?", v):
@@ -441,7 +441,7 @@ class App:
                        "gpu": round(sum(v for pid, v in gmem.items() if pid in mine) / 2**30, 1),
                        "ram": round(ram, 1)}
         self.programs = sorted(p for p in procs if p.endswith(".exe"))
-        problem = report(cfg["coordinator"], {**self.status, "whole": whole.NAME if alone else None,
+        problem = report(cfg["coordinator"], {**self.status, "whole": whole.NAME if alone else None, "slots": whole.SLOTS,
                                               "layers": LAYERS[max(LAYERS)] if power else LAYERS.get(cfg["lend_gb"], 9)})
         if problem != self.problem:
             print(time.ctime(), "ThinkPad:", problem or "connected", flush=True)

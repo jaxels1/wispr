@@ -59,8 +59,8 @@ class Agent(wispr.Wispr):
         self.ev = lambda t, **k: self.events.append((t, k))
         self.coord = type("C", (), {"lease": lambda s: {"mode": "solo", "model": w.model}, "release": lambda s: None})()
 
-    def gen(self, prompt, system=None, **k):
-        self.prompts.append((system, prompt))
+    def gen(self, prompt, system=None, rules="", **k):
+        self.prompts.append((rules + "\n\n" + system, prompt))
         return self.answer(system)
 
 

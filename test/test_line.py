@@ -64,7 +64,7 @@ try:
     wait(lambda: urllib.request.urlopen(URL + "/health", timeout=2).status == 200, "coordinator up")
 
     def tell(on=True):
-        post("/pc", {"state": "idle" if on else "busy", "note": "", "lending": on and w.ready, "whole": whole.NAME, "gpu": 0, "ram": 0})
+        post("/pc", {"state": "idle" if on else "busy", "note": "", "lending": on and w.ready, "whole": whole.NAME, "slots": whole.SLOTS, "gpu": 0, "ram": 0})
 
     assert w.available()
     w.keep_lines()
@@ -76,7 +76,7 @@ try:
     wait(lambda: w.ready, "model checked and ready")
     tell()
     a = post("/lease", {})
-    assert a["mode"] == "big" and a["model"] == whole.NAME and a["where"] == "pc", a
+    assert a["mode"] == "big" and a["model"] == whole.NAME and a["where"] == "pc" and a["slots"] == whole.SLOTS, a
     r = llm.chat(a["base_url"], say)
     assert "(big)" in r["content"] and r["reasoning"], r
     for _ in range(8):                            # more turns than there are open lines
@@ -101,6 +101,8 @@ try:
     t = time.time()
     a = post("/lease", {"failed": True})
     assert a["mode"] == "solo" and time.time() - t < 12, (a, time.time() - t)
+    with urllib.request.urlopen(URL + "/health") as r:
+        assert json.load(r)["leases"] == 1        # the one that broke was handed back
     assert "(solo)" in llm.chat(a["base_url"], say, think=False)["content"]
     post("/release", {})
     os.environ["FAKE_SKY"] = "//////"             # a driver that makes it talk nonsense: never used

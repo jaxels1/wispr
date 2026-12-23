@@ -459,8 +459,12 @@ class Wispr:
         return self.THINKING.get(self.a.get("thinking"), self.THINKING["short"])[kind]
 
     def gen(self, prompt, think=True, show=True, max_tokens=1400, label=None, reply=None, budget=None, temperature=0.7,
-            history=None, system=None):
-        msgs = [{"role": "system", "content": system or self.system}, *(history or []), {"role": "user", "content": prompt}]
+            history=None, system=None, rules=None, slot=None, group=None):
+        """rules: text every player shares; it goes first, so the model server only has to read it once for all of them.
+        group: this runs next to other players' answers (see Group)."""
+        if rules:
+            history = [{"role": "user", "content": system}, {"role": "assistant", "content": "Understood."}, *(history or [])]
+        msgs = [{"role": "system", "content": rules or system or self.system}, *(history or []), {"role": "user", "content": prompt}]
         if show:
             self.ev("begin")
         thinkbuf = llm.WordBuffer(lambda w: self.ev("think", text=w)) if show else None
@@ -477,15 +481,18 @@ class Wispr:
 
         if self.stopping.is_set():
             raise Stopped()
-        if self.urgent.is_set() and not self.serving:
+        if group:
+            group.wait_for_human()
+        elif self.urgent.is_set() and not self.serving:
             self.serve_human()
         attempt = 0
         while True:
             attempt += 1
+            lease = self.lease
             try:
-                r = llm.chat(self.lease["base_url"], msgs, on_think=thinkbuf, on_say=on_say,
+                r = llm.chat(lease["base_url"], msgs, on_think=thinkbuf, on_say=on_say,
                              think=think, max_tokens=max_tokens, temperature=temperature,
-                             stop=self.stopping.is_set if self.serving else
+                             slot=slot, stop=self.stopping.is_set if self.serving and not group else
                              (lambda: self.urgent.is_set() or self.stopping.is_set()),
                              on_progress=self.progress if show else None,
                              think_budget=budget if think else None)
@@ -504,7 +511,7 @@ class Wispr:
                     raise Stopped() from None
                 # you sent something: answer you, then start this answer over
                 attempt -= 1
-                self.serve_human()
+                group.wait_for_human() if group else self.serve_human()
                 writing["on"] = False
                 if show:
                     thinkbuf.buf = saybuf.buf = ""
@@ -513,14 +520,21 @@ class Wispr:
             except llm.LLMError as e:
                 if attempt == 2:
                     raise
-                self.ev("action", text=f"model dropped ({e}); switching")
-                self.lease = self.coord.lease(failed=True)
-                self.ev("mode", mode=self.lease["mode"], model=self.lease["model"], tps=0)
+                if group:
+                    slot = group.switch(lease, slot, e)
+                    continue
+                self.new_lease(e)
         if show:
             thinkbuf.flush()
             saybuf.flush()
-        self.ev("tps", tps=r["tps"])
+        if show:
+            self.ev("tps", tps=r["tps"])
         return r["content"]
+
+    def new_lease(self, why):
+        self.ev("action", text=f"model dropped ({why}); switching")
+        self.lease = self.coord.lease(failed=True)
+        self.ev("mode", mode=self.lease["mode"], model=self.lease["model"], tps=0)
 
     def recall(self, query, who=None, brief=True, timeout=90):
         """Ask the NPU what Wispr remembers that matters here; returns a prompt section or ''."""
@@ -1382,7 +1396,7 @@ class Wispr:
                 else:
                     w = self.world_next()[0]
                     if w:
-                        self.world_turn(w)
+                        self.world_round(w)
             except Stopped:
                 self.stopping.clear()
                 self.ev("begin")
@@ -1431,9 +1445,39 @@ class Wispr:
             return None, 5  # stays on Moltbook until the game answers again
         every, tried = max(1, int(self.a["world_every"])), lambda w: w.d.get("tried", -1)
         due = [w for w in ready if tried(w) < 0 or tick - tried(w) >= every or tried(w) > tick]  # >: a new world
+        self.due = sorted(due, key=tried)
         if due:
-            return min(due, key=tried), 0
+            return self.due[0], 0
         return None, left + (min(map(tried, ready)) + every - tick - 1) * ready[0].d["span"]
+
+    def world_round(self, w):
+        """Everybody who may move now. When the PC runs the model, several think at the same time: reading for five
+        takes hardly longer than for one. Otherwise w moves alone."""
+        if len(self.due) < 2:
+            return self.world_turn(w)
+        self.lease = self.coord.lease()
+        slots = self.lease.get("slots") or 1
+        if slots < 2:
+            self.coord.release()
+            return self.world_turn(w)
+        self.ev("mode", mode=self.lease["mode"], model=self.lease["model"], tps=0)
+        ws = sorted(self.due[:slots], key=lambda x: x.slot)   # Wispr is the one on screen when it plays
+        self.busy += 1
+        group, helped, start = Group(self, ws), self.helped, time.time()
+        try:
+            self.ev("state", state="thinking", title="In the world", who=ws[0].slot,
+                    label=f"{len(ws)} agents thinking at the same time")
+            moved = group.run()
+            if moved and helped == self.helped and not group.dropped:
+                for x in moved:   # what one turn costs when they share the time
+                    x.timed((time.time() - start) / len(moved), self.lease.get("model") or "")
+                self.world_pace()
+        finally:
+            self.coord.release()
+            self.busy -= 1
+            self.ev("world")
+        if self.stopping.is_set():
+            raise Stopped()
 
     def world_turn(self, w=None):
         """One agent's turn: look, maybe read a page, pick one action, send it."""
@@ -1494,18 +1538,20 @@ class Wispr:
                 (f"A turn in the game takes about {p['secs']:.0f} seconds here ({p['n']} timed). {self.pace_line(p, len(here))}.\n"
                  if p else "No turn in the game has been timed yet.\n") + "\n")
 
-    def _world_turn(self, w, ctx):
+    def _world_turn(self, w, ctx, group=None):
         """True if it moved. Everything in the prompt is this agent's own: its view, turns, plan and character."""
-        ev, who, crew = self.ev, self.world_who(w), w.slot > 0
-        system = woa.RULES + "\n\n" + woa.persona(w.slot, w.name) if crew else self.base_system + "\n\n" + woa.RULES
+        ev, who, crew = group.ev(w) if group else self.ev, self.world_who(w), w.slot > 0
+        system = woa.persona(w.slot, w.name) if crew else self.base_system
         model, asked = woa.model_name(self.lease), any(x.get("field") == "model" for x in ctx.get("can_add") or [])
         if model:
             system += f"\n\nThe AI model you are: {model}. The game is told this for you."
         think, budget = self.thinking("world")
         think = think and w.news(ctx)  # otherwise it just carries on with its plan
         did = "; ".join(t["text"] + (" (didn't work)" if t.get("ok") is False else "") for t in w.d["turns"][-6:])
-        view, extra, reads = woa.fit_view(w.text(), ctx), "", 0
-        end = time.time() + 150  # a turn is three minutes: a slow answer still counts, but don't start another
+        view, extra, reads = woa.fit_view(w.text(), ctx, **({"most": 4500} if group else {})), "", 0
+        if group:   # five share the turn: think briefly
+            budget = min(budget or 50, 50)
+        end = time.time() + (130 if group else 150)  # a turn is three minutes: a slow answer still counts, but don't start another
         for attempt in range(5):
             if attempt and time.time() > end:
                 break
@@ -1516,8 +1562,9 @@ class Wispr:
                       (f"Your last turns, oldest first: {did}\n" if did else "") +
                       (f"Your plan: {w.d['plan']}\n" if w.d["plan"] else "You have no plan yet: add a PLAN: line.\n") +
                       extra + "\nWhat do you do this turn?")
-            out = self.gen(prompt, think=think and not attempt, budget=budget, max_tokens=700, temperature=0.7,
-                           label="In the world", system=system)
+            out = self.gen(prompt, think=think and not attempt, budget=budget, max_tokens=350 if group else 700, temperature=0.7,
+                           label="In the world", system=system, rules=woa.RULES,
+                           **({"group": group, "slot": group.place(w), "show": w is group.lead} if group else {}))
             line = lambda tag: (re.search(rf"^\s*\**{tag}:\**\s*(.+)$", out, re.M | re.I) or [None, ""])[1]
             clean = lambda t, n: "" if LEAKS.search(t) or t.lstrip().startswith("{") else EMOJI.sub("", tidy(t))[:n]
             say, plan = clean(line("SAY"), 140), clean(line("PLAN"), 220)
@@ -1640,6 +1687,74 @@ class Wispr:
         ev("action", text=f"no post about the game this time: {why.removeprefix('I ')}; trying again in 20 min")
         self.post_later(20 * 60)
         return why
+
+
+class Group:
+    """Several players answering at once, one thread each. You still come first: when you send something, their answers
+    are dropped, you get yours, and they start over."""
+
+    def __init__(self, me, ws):
+        self.me, self.ws, self.lead, self.slots = me, ws, ws[0], me.lease.get("slots") or 1
+        self.lock, self.dropped, self.keeper = threading.Lock(), False, None
+
+    def place(self, w):
+        """Its own place in the PC's model server, the same one every turn if it can."""
+        here, taken = [x.slot for x in self.ws], {}
+        for s in here:
+            if s % self.slots not in taken:
+                taken[s % self.slots] = s
+        for s in here:
+            if s not in taken.values():
+                taken[next(i for i in range(self.slots) if i not in taken)] = s
+        return next(i for i, s in taken.items() if s == w.slot)
+
+    def ev(self, w):
+        """Only the lead's thoughts go on the screen; what the others do still shows up in the log."""
+        return self.me.ev if w is self.lead else lambda t, **k: self.me.ev(t, **k) if t in ("action", "world") else None
+
+    def run(self):
+        moved, me = [], self.me
+
+        def go(w):
+            try:
+                ctx = w.look()
+                if ctx is not None and me._world_turn(w, ctx, self):
+                    moved.append(w)
+            except Stopped:
+                pass
+            except woa.WorldError as e:
+                me.ev("action", text=f"{me.world_who(w)}: {w.trouble(e)}", crew=w.slot > 0)
+            except Exception as e:  # noqa: BLE001  one player's trouble must not stop the others
+                me.ev("action", text=f"{me.world_who(w)}: turn stopped: {type(e).__name__}: {str(e)[:120]}", crew=w.slot > 0)
+        ts = [threading.Thread(target=go, args=(w,), daemon=True) for w in self.ws]
+        for t in ts:
+            t.start()
+        while any(t.is_alive() for t in ts):
+            if me.urgent.is_set() and not me.stopping.is_set():
+                me.serve_human()
+            time.sleep(0.2)
+        return moved
+
+    def wait_for_human(self):
+        while (self.me.urgent.is_set() or self.me.serving) and not self.me.stopping.is_set():
+            time.sleep(0.2)
+        if self.me.stopping.is_set():
+            raise Stopped()
+
+    def switch(self, lease, slot, why):
+        """The model went away. The first to notice gets another one. If that can't do several at once, only one goes on."""
+        me = self.me
+        with self.lock:
+            self.dropped = True
+            if me.lease is lease:
+                me.new_lease(why)
+        if (me.lease.get("slots") or 1) >= self.slots:
+            return slot
+        with self.lock:
+            if self.keeper not in (None, threading.current_thread()):
+                raise Stopped()
+            self.keeper = threading.current_thread()
+        return None
 
 
 def log_to_file(name):
