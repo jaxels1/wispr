@@ -1,8 +1,12 @@
-# Wispr PC watcher settings. setup-pc.ps1 copies this to watcher.toml next to watcher.py.
+# Wispr on this PC. setup-pc.ps1 copies this to watcher.toml; the app's settings window changes it.
 
 coordinator = "http://thinkpad.local:8090"   # the ThinkPad; setup-pc.ps1 fills in its name
 llama_dir = "~/wispr-pc/llama"               # where setup-pc.ps1 unpacked llama.cpp b13558
 lend = true                    # false = never lend this PC, only report status
+while_using = false            # true = help even while someone uses the PC (never during games)
+lend_gb = 5                    # graphics memory to lend: 3, 4, 5 or 6
+hours_from = ""                # only help between these times, like "22:00" and "07:00"; empty = any time
+hours_to = ""
 idle_minutes = 10              # lend only after this long with no keyboard/mouse
 gpu_busy_percent = 35          # something else using the GPU this much = busy
 keep_awake_while_lending = false   # true = stop Windows sleeping while Wispr is using the PC

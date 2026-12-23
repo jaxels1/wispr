@@ -5,3 +5,5 @@ watcher.toml
 *.key
 data/
 logs/
+*.log
+__pycache__/

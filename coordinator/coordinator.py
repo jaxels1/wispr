@@ -233,7 +233,7 @@ class Runner:
         if mode == "big":
             host = self.cfg["pc"]["host"]
             cmd += ["--rpc", ",".join(f"{host}:{p}" for p in m.get("rpc_ports", [47052]))]
-            cmd += ["-ngl", str(m.get("gpu_layers", 9))]
+            cmd += ["-ngl", str(self.pc.get("layers") or m.get("gpu_layers", 9))]
             if m.get("tensor_split"):
                 cmd += ["--tensor-split", str(m["tensor_split"])]
         elif engine == "igpu":
@@ -842,6 +842,8 @@ def make_handler(cfg, hub, runner, inbox, reader, config_path, dl):
                 s["state"] = s["state"] if s["state"] in ("idle", "busy", "gaming") else "busy"
                 s["note"] = str(s["note"] or s["state"])[:60]
                 s["gpu"], s["ram"] = float(s["gpu"] or 0), float(s["ram"] or 0)
+                n = body.get("layers")   # how much of its graphics card the PC lends (its settings window)
+                s["layers"] = n if type(n) is int and 1 <= n <= 40 else None
                 s["at"] = time.time()
                 runner.pc = s
                 self._json(200, {"ok": True, "mode": runner.mode})

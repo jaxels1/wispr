@@ -4,7 +4,7 @@
 #   1. downloads llama.cpp b13558 (Vulkan, for the RX 7600) into %USERPROFILE%\wispr-pc\llama
 #   2. copies the watcher there and writes watcher.toml
 #   3. adds one firewall rule: rpc-server port 47052, from the ThinkPad's address only (admin prompt)
-#   4. starts the watcher at every login (a shortcut in your Startup folder) and starts it now
+#   4. starts the app at every sign-in, adds it to the Start menu and desktop, and opens it
 param(
   [Parameter(Mandatory = $true)][string]$ThinkPad,
   [string]$Build = "b13558"
@@ -35,7 +35,7 @@ foreach ($flag in '-H', '-p', '-d', '-c') {
 }
 
 # --- 2. watcher
-Copy-Item -Force (Join-Path $here 'watcher.py') $dest
+foreach ($f in 'watcher.py', 'tray.py', 'app.html', 'wispr.ico') { Copy-Item -Force (Join-Path $here $f) $dest }
 $toml = Join-Path $dest 'watcher.toml'
 if (-not (Test-Path $toml)) {
   (Get-Content (Join-Path $here 'watcher.example.toml') -Raw).
@@ -61,16 +61,23 @@ Start-Process powershell.exe -Verb RunAs -Wait -ArgumentList "-NoProfile -Comman
 # --- 4. start at login, and now
 $py = (& py -c "import sys; print(sys.executable)").Trim() -replace 'python\.exe$', 'pythonw.exe'
 if (-not (Test-Path $py)) { throw "pythonw.exe not found next to $py" }
-$lnk = Join-Path ([Environment]::GetFolderPath('Startup')) 'Wispr watcher.lnk'
 $sh = New-Object -ComObject WScript.Shell
-$s = $sh.CreateShortcut($lnk)
-$s.TargetPath = $py
-$s.Arguments = "`"$dest\watcher.py`" `"$toml`""
-$s.WorkingDirectory = $dest
-$s.Save()
+function Add-Shortcut($lnk, $more) {
+  $s = $sh.CreateShortcut($lnk)
+  $s.TargetPath = $py
+  $s.Arguments = "`"$dest\watcher.py`" `"$toml`"$more"
+  $s.WorkingDirectory = $dest
+  $s.IconLocation = "$dest\wispr.ico"
+  $s.Save()
+}
+# the app parks this shortcut in $dest when you turn "start at sign-in" off; leave that choice alone
+if (-not (Test-Path "$dest\Wispr watcher.lnk")) { Add-Shortcut (Join-Path ([Environment]::GetFolderPath('Startup')) 'Wispr watcher.lnk') '' }
+Add-Shortcut (Join-Path ([Environment]::GetFolderPath('Programs')) 'Wispr PC.lnk') ' --open'
+Add-Shortcut (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Wispr PC.lnk') ' --open'
 Get-CimInstance Win32_Process -Filter "Name='pythonw.exe'" | Where-Object CommandLine -like '*wispr-pc*watcher.py*' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
-Start-Process $py -ArgumentList "`"$dest\watcher.py`" `"$toml`"" -WorkingDirectory $dest
+Get-Process ggml-rpc-server -ErrorAction SilentlyContinue | Where-Object Path -eq $exe | Stop-Process -Force
+Start-Sleep 1
+Start-Process $py -ArgumentList "`"$dest\watcher.py`" `"$toml`" --open" -WorkingDirectory $dest
 if (Test-NetConnection $ip -Port 8090 -InformationLevel Quiet -WarningAction SilentlyContinue) { Write-Host "The ThinkPad answers." -ForegroundColor Green }
 else { Write-Warning "The ThinkPad doesn't answer on port 8090. Are both on the same Wi-Fi, and did you run link-pc.ps1 there with this PC's address?" }
-Write-Host "Done. The watcher is running and starts at every login."
-Write-Host "Edit $toml to add your games or turn lending off (lend = false)."
+Write-Host "Done. Wispr PC is in the tray, starts when you sign in, and its settings window is open."

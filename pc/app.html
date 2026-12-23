@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wispr on this PC</title>
+<link rel="icon" href="/favicon.ico">
+<style>
+:root{color-scheme:dark;--bg:#0a0a0b;--ink:#ecebe6;--soft:#9a9aa0;--line:#26262a;--edge:#4a4a52;--acc:#ff5a3c;
+  --mono:"JetBrains Mono","Cascadia Mono",Consolas,monospace}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 var(--mono);overflow-x:clip}
+main{max-width:640px;margin:0 auto;padding:24px 24px 36px}
+h1{font-size:34px;line-height:1.1;font-weight:700;letter-spacing:-.03em;margin:0}
+h1::before{content:"> ";color:var(--acc)}
+h2{font-size:12px;font-weight:400;color:var(--soft);margin:34px 0 6px;padding-top:14px;border-top:1px solid var(--line)}
+p{margin:0}
+#why{margin-top:8px;min-height:3em}
+.facts{color:var(--soft);font-size:13px;margin-top:4px}
+.bad{color:var(--acc)}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 20px;align-items:center;padding:9px 0}
+.row small{display:block;color:var(--soft);font-size:12px}
+.btns{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
+button,select,input{font:inherit;color:var(--ink);background:#131315;border:1px solid var(--edge);border-radius:0;min-height:40px;padding:0 12px}
+button{background:none;cursor:pointer}
+button:hover{border-color:var(--ink)}
+button.sw{min-width:70px;color:var(--soft)}
+button.sw[aria-checked=true]{color:var(--acc);border-color:var(--acc)}
+button.link{border:0;padding:0;min-height:32px;color:var(--soft);text-decoration:underline;text-underline-offset:5px}
+button.link:hover{color:var(--ink)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+input[type=time]{width:134px;padding:0 8px}
+.pair{display:flex;gap:8px;align-items:center;color:var(--soft)}
+#games{list-style:none;margin:4px 0 10px;padding:0}
+#games li{display:flex;justify-content:space-between;gap:12px;align-items:center;overflow-wrap:anywhere}
+form{display:flex;gap:10px}
+form input{flex:1}
+#msg{position:sticky;bottom:0;background:var(--bg);color:var(--acc);padding:10px 0;margin-top:14px}
+#msg:empty{display:none}
+@media(max-width:500px){.row:has(.pair){grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<main>
+  <h1 id="now">Starting</h1>
+  <p id="why" aria-live="polite"></p>
+  <p class="facts" id="link"></p>
+  <p class="facts" id="use"></p>
+  <div class="btns">
+    <button id="lend" type="button"></button>
+    <button id="pause" type="button"></button>
+  </div>
+
+  <h2>When Wispr may use this PC</h2>
+  <div class="row"><label for="idle_minutes">Wait until I've been away for</label>
+    <select id="idle_minutes" data-n><option value="2">2 min</option><option value="5">5 min</option><option value="10">10 min</option><option value="20">20 min</option><option value="30">30 min</option><option value="60">1 hour</option></select></div>
+  <div class="row"><span id="l1">Help while I'm using it too<small>Never during games. Other apps may feel slower.</small></span>
+    <button class="sw" role="switch" id="while_using" aria-labelledby="l1" type="button"></button></div>
+  <div class="row"><span>Only between these times<small id="hoursNote"></small></span>
+    <span class="pair"><input type="time" id="hours_from" aria-label="From">to<input type="time" id="hours_to" aria-label="To"></span></div>
+
+  <h2>How much it may use</h2>
+  <div class="row"><label for="lend_gb">Graphics memory<small>More is faster. Counts from the next time big mode loads.</small></label>
+    <select id="lend_gb" data-n><option value="3">3 GB</option><option value="4">4 GB</option><option value="5">5 GB</option><option value="6">6 GB</option></select></div>
+  <div class="row"><label for="gpu_busy_percent">Stay away if other apps use the card more than</label>
+    <select id="gpu_busy_percent" data-n><option value="15">15%</option><option value="35">35%</option><option value="60">60%</option><option value="90">90%</option></select></div>
+  <div class="row"><span id="l2">Keep the PC awake while helping</span>
+    <button class="sw" role="switch" id="keep_awake_while_lending" aria-labelledby="l2" type="button"></button></div>
+
+  <h2>Games: while one of these is open, Wispr stays off</h2>
+  <ul id="games"></ul>
+  <form id="addGame"><input id="game" list="programs" aria-label="Program to add" placeholder="game.exe" autocomplete="off" spellcheck="false"><datalist id="programs"></datalist><button>Add</button></form>
+
+  <h2>This app</h2>
+  <div class="row"><span id="l3">Start when I sign in</span>
+    <button class="sw" role="switch" id="login" aria-labelledby="l3" type="button"></button></div>
+  <div class="row"><label for="thinkpad">ThinkPad's address<small>If it changes, run setup-pc.ps1 again so the firewall lets it in.</small></label>
+    <input id="thinkpad" size="15" spellcheck="false" autocomplete="off"></div>
+  <button class="link" id="quit" type="button">Quit the app</button>
+  <p id="msg" role="alert"></p>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let s = {}, timer;
+async function send(path, body) {
+  try {
+    const r = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Wispr': '1'}, body: JSON.stringify(body)});
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error);
+    $('msg').textContent = ''; draw(j); return true;
+  } catch (e) { $('msg').textContent = "Not saved: " + e.message; draw(s, true); return false; }
+}
+function words() {
+  if (s.state === 'gaming') return ['Off for your game', s.note.split(',')[0] + ' is running, so Wispr leaves the card alone.'];
+  if (!s.lend) return ['Helping is off', 'Wispr uses its smaller model on the ThinkPad.'];
+  if (s.paused_s) return ['Paused', `Starts again in ${Math.ceil(s.paused_s / 60)} min.`];
+  if (s.lending) return s.gpu >= 1 ? ['Helping Wispr', 'Big mode has part of its model on your graphics card.'] : ['Ready to help', 'Big mode loads when Wispr next needs to think.'];
+  if (s.note.startsWith('GPU')) return ['Waiting', 'Another app is using the graphics card.'];
+  if (s.note.includes('hours')) return ['Waiting', `It's outside the times you set (${s.hours_from} to ${s.hours_to}).`];
+  if (s.state === 'busy' && s.note.startsWith('in use')) return ['Waiting', `You're using the PC. Wispr can help after ${s.idle_minutes} min away.`];
+  return ['Starting', 'Getting the helper ready.'];
+}
+function draw(v, force) {
+  s = v;
+  const [now, why] = words();
+  $('now').textContent = now; $('why').textContent = why;
+  $('link').textContent = s.problem === null ? '' : 'ThinkPad: ' + (s.problem || 'connected');
+  $('link').classList.toggle('bad', !!s.problem);
+  $('use').textContent = `Using now: ${s.gpu} GB graphics memory, ${s.ram} GB RAM`;
+  $('lend').textContent = s.lend ? 'Turn helping off' : 'Turn helping on';
+  $('pause').textContent = s.paused_s ? 'Resume' : 'Pause for 1 hour';
+  $('pause').hidden = !s.lend;
+  for (const b of document.querySelectorAll('.sw')) { b.setAttribute('aria-checked', s[b.id]); b.textContent = s[b.id] ? 'On' : 'Off'; }
+  for (const id of ['idle_minutes', 'lend_gb', 'gpu_busy_percent', 'hours_from', 'hours_to', 'thinkpad']) {
+    const e = $(id);
+    if (document.activeElement === e && !force) continue;
+    if (e.dataset.n !== undefined && ![...e.options].some(o => o.value == s[id])) e.add(new Option(s[id] + (id === 'idle_minutes' ? ' min' : '%'), s[id]));
+    e.value = s[id];
+  }
+  $('hoursNote').textContent = s.hours_from && s.hours_to ? '' : s.hours_from || s.hours_to ? 'Fill in both times.' : 'Empty means any time.';
+  const key = s.games.join();
+  if ($('games').dataset.key !== key) {
+    $('games').dataset.key = key;
+    $('games').replaceChildren(...s.games.map(g => {
+      const li = document.createElement('li'), b = document.createElement('button');
+      b.type = 'button'; b.className = 'link'; b.textContent = 'Remove'; b.setAttribute('aria-label', 'Remove ' + g);
+      b.onclick = () => send('/set', {games: s.games.filter(x => x !== g)});
+      li.append(g, b); return li;
+    }));
+  }
+  if (document.activeElement !== $('game')) $('programs').replaceChildren(...s.programs.filter(p => !s.games.includes(p)).map(p => new Option(p)));
+}
+for (const b of document.querySelectorAll('.sw')) b.onclick = () => b.id === 'login' ? send('/login', {on: !s.login}) : send('/set', {[b.id]: !s[b.id]});
+for (const id of ['idle_minutes', 'lend_gb', 'gpu_busy_percent']) $(id).onchange = e => send('/set', {[id]: +e.target.value});
+for (const id of ['hours_from', 'hours_to', 'thinkpad']) $(id).onchange = e => send('/set', {[id]: e.target.value});
+$('lend').onclick = () => send('/set', {lend: !s.lend});
+$('pause').onclick = () => send('/pause', {on: !s.paused_s});
+$('addGame').onsubmit = async e => {
+  e.preventDefault();
+  let g = $('game').value.trim().toLowerCase();
+  if (!g) return;
+  if (!g.endsWith('.exe')) g += '.exe';
+  if (await send('/set', {games: [...s.games, g]})) $('game').value = '';
+};
+$('quit').onclick = async () => { if (await send('/quit', {})) { clearInterval(timer); gone(); } };
+function gone() { $('now').textContent = 'Closed'; $('why').textContent = 'Wispr is on its own. Open Wispr PC from the Start menu to help again.'; $('link').textContent = $('use').textContent = ''; }
+async function tick() { try { draw(await (await fetch('/state')).json()); } catch { gone(); } }
+tick(); timer = setInterval(tick, 2000);
+</script>
+</body>
+</html>
