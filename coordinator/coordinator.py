@@ -172,6 +172,7 @@ class Runner:
         self.proc, self.mode = None, None
         self.lock = threading.Lock()
         self.leases = 0
+        self.pc_left = 0   # when the PC last said it isn't lending
         self.big_blocked_until = 0
         self.tps = 0
         self.pc = {"state": "off", "note": "not heard from yet", "gpu": 0, "ram": 0, "at": 0}
@@ -325,7 +326,8 @@ class Runner:
         """Make sure a model is up. Returns the lease answer."""
         with self.lock:
             if failed and self.mode == "big":
-                self.big_blocked_until = time.time() + 15 * 60
+                # the PC took its card back or restarted its helper: no fault, so be ready for its return
+                self.big_blocked_until = time.time() + (30 if time.time() - self.pc_left < 60 else 15 * 60)
                 self.stop()
             ok, why = self.big_possible()
             want = "big" if ok else "solo"
@@ -852,6 +854,8 @@ def make_handler(cfg, hub, runner, inbox, reader, config_path, dl):
                 s["layers"] = n if type(n) is int and 1 <= n <= 40 else None
                 s["at"] = time.time()
                 runner.pc = s
+                if not s["lending"]:
+                    runner.pc_left = time.time()
                 self._json(200, {"ok": True, "mode": runner.mode})
             else:
                 self._json(403, {"error": "not allowed"})

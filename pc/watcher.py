@@ -253,12 +253,12 @@ def in_hours(now, start, end):
 
 
 def decide(cfg, idle, game, gpu_busy, now, paused, full=False):
-    """(state, note, lend) for the ThinkPad and the window. full = the Full power button: only a game stops it."""
+    """(state, note, lend) for the ThinkPad and the window. full = the Full power button: nothing here stops it."""
     need = cfg["idle_minutes"] * 60
-    if game:
-        return "gaming", f"{os.path.splitext(game)[0]}, left alone", False
     if full:
         return "idle", "full power", True
+    if game:
+        return "gaming", f"{os.path.splitext(game)[0]}, left alone", False
     away = idle >= need
     if gpu_busy:
         return "busy", "GPU busy, left alone", False
@@ -272,6 +272,12 @@ def decide(cfg, idle, game, gpu_busy, now, paused, full=False):
     if not in_hours(now, cfg["hours_from"], cfg["hours_to"]):
         return state, note + ", outside its hours", False
     return state, note, True
+
+
+def boot_time():
+    k = ctypes.WinDLL("kernel32")
+    k.GetTickCount64.restype = ctypes.c_uint64
+    return time.time() - k.GetTickCount64() / 1000
 
 
 def startup_folder():
@@ -289,7 +295,15 @@ class App:
             self.cfg = {**DEFAULTS, **tomllib.loads(f.read())}
         self.port = self.cfg.get("app_port", 47055)
         self.wake, self.quitting = threading.Event(), False
-        self.pause_until, self.full = 0, False   # full: the Full power button, until Stop or a restart
+        # Full power lasts until Stop, Quit or the PC turning off. A note on disk carries it over a restart of this app;
+        # the note goes at shutdown, and the boot time in it catches a power cut.
+        self.full_note = os.path.join(os.path.dirname(path), "full-power.txt")
+        self.pause_until, self.full = 0, False
+        try:
+            with open(self.full_note) as f:
+                self.full = abs(float(f.read()) - boot_time()) < 120
+        except (OSError, ValueError):
+            pass
         self.status = {"state": "busy", "note": "starting", "lending": False, "gpu": 0, "ram": 0}
         self.problem, self.programs, self.idle = None, [], 0   # problem: None = not tried yet, "" = connected
 
@@ -315,10 +329,21 @@ class App:
 
     def full_power(self, on):
         self.full, self.pause_until = on, 0
+        self.forget_full()
+        if on:
+            with open(self.full_note, "w") as f:
+                f.write(str(boot_time()))
         self.wake.set()
+
+    def forget_full(self):
+        try:
+            os.remove(self.full_note)
+        except OSError:
+            pass
 
     def quit(self):
         self.quitting = True
+        self.forget_full()
         self.wake.set()
 
     # start at sign-in = our shortcut sits in the Startup folder; off = it waits next to this file
@@ -368,7 +393,8 @@ class App:
                     last_heavy = self.look(cfg, lender, last_heavy, never_games)
                 except Exception as e:  # noqa: BLE001  one bad look must not end the app
                     print(time.ctime(), "error:", repr(e), flush=True)
-                    lender.stop()
+                    if not self.full:
+                        lender.stop()
                 self.wake.wait(cfg.get("interval_seconds", 3))
         finally:
             lender.stop()
@@ -493,7 +519,7 @@ def main():
             return
         sys.exit(f"port {app.port} is taken by something else ({e}); set app_port in {path}")
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    icon = tray.Tray(os.path.join(HERE, "wispr.ico"), app.menu, app.show)
+    icon = tray.Tray(os.path.join(HERE, "wispr.ico"), app.menu, app.show, app.forget_full)
     threading.Thread(target=icon.run, daemon=True).start()
     if "--open" in sys.argv:
         app.show()

@@ -34,7 +34,7 @@ for change, idle, game, gpu, now, paused, want in (
     assert (s, lend) == want, (change, idle, note)
 off = {**base, "lend": False, "hours_from": "22:00", "hours_to": "07:00"}
 assert w.decide(off, 5, None, True, "12:00", True, True)[::2] == ("idle", True)          # full power beats everything
-assert w.decide(off, 5, "cs2.exe", False, "12:00", False, True)[::2] == ("gaming", False)  # except a game
+assert w.decide(off, 5, "cs2.exe", False, "12:00", False, True)[::2] == ("idle", True)     # games too
 for bad in ({"lend": 1}, {"idle_minutes": 0}, {"idle_minutes": True}, {"lend_gb": 8}, {"hours_from": "25:00"}, {"games": ["a/b.exe"]},
             {"games": ["x"]}, {"thinkpad": "a b"}, {"llama_dir": "C:/"}, {"rpc_exe": "x.exe"}, {"coordinator": "http://x"}):
     try:
@@ -44,6 +44,15 @@ for bad in ({"lend": 1}, {"idle_minutes": 0}, {"idle_minutes": True}, {"lend_gb"
         pass
 
 tmp = tempfile.mkdtemp(prefix="wispr pc ")
+note, toml = os.path.join(tmp, "full-power.txt"), os.path.join(tmp, "a.toml")   # ...but not after the PC was off
+with open(toml, "w") as f:
+    f.write('coordinator = "http://127.0.0.1:1"\n')
+for boot, want in ((w.boot_time(), True), (w.boot_time() - 9000, False), ("junk", False)):
+    with open(note, "w") as f:
+        f.write(str(boot))
+    assert w.App(toml).full is want
+w.App(toml).forget_full()   # what the tray calls when Windows shuts down
+assert not os.path.exists(note) and not w.App(toml).full
 seen, refuse = [], []
 
 
@@ -139,6 +148,10 @@ try:
             break
         time.sleep(0.3)
     assert seen[-1]["layers"] == 10 and helpers() == 1
+    app.kill()   # it carries on after the app restarts...
+    app.wait()
+    app = subprocess.Popen(cmd, env=env, stdout=log, stderr=log)
+    until(lambda v: v["lending"] and v["full"], "full power after a restart")
     call("/full", {"on": False})
     until(lambda v: not v["lending"] and not v["full"], "stopping full power")
     assert helpers() == 0

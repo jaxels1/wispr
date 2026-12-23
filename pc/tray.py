@@ -46,8 +46,8 @@ sh.Shell_NotifyIconW.argtypes = [wt.DWORD, ctypes.POINTER(NOTIFYICONDATA)]
 class Tray:
     """menu() returns [(text, function or None)]; open() runs on a click. run() blocks, so give it a thread."""
 
-    def __init__(self, icon, menu, open):
-        self.icon, self.menu, self.open = icon, menu, open
+    def __init__(self, icon, menu, open, ending):
+        self.icon, self.menu, self.open, self.ending = icon, menu, open, ending   # ending(): Windows shuts down or signs out
         self.data = None
 
     def tip(self, text):
@@ -80,6 +80,8 @@ class Tray:
                     self.open()
                 elif msg == WM_TRAY and l == 0x0205:
                     self.show_menu(hwnd)
+                elif msg == 0x16 and w:   # WM_ENDSESSION
+                    self.ending()
                 elif msg == restarted:   # Explorer restarted and forgot its icons
                     sh.Shell_NotifyIconW(0, ctypes.byref(self.data))
             except Exception as e:  # noqa: BLE001  never let an error reach Windows

@@ -95,8 +95,8 @@ async function send(path, body) {
   } catch (e) { $('msg').textContent = "Not saved: " + e.message; draw(s, true); return false; }
 }
 function words() {
+  if (s.full) return ['Full power', (s.gpu >= 1 ? 'Wispr is using your graphics card, up to 6 GB.' : 'Your card is ready for Wispr, up to 6 GB. Big mode loads when it next needs to think.') + ' Stays on until you press Stop or turn the PC off.'];
   if (s.state === 'gaming') return ['Off for your game', s.note.split(',')[0] + ' is running, so Wispr leaves the card alone.'];
-  if (s.full) return ['Full power', s.gpu >= 1 ? 'Wispr is using your graphics card, up to 6 GB, until you press Stop.' : 'Your card is ready for Wispr, up to 6 GB. Big mode loads when it next needs to think.'];
   if (!s.lend) return ['Helping is off', 'Wispr uses its smaller model on the ThinkPad.'];
   if (s.paused_s) return ['Paused', `Starts again in ${Math.ceil(s.paused_s / 60)} min.`];
   if (s.lending) return s.gpu >= 1 ? ['Helping Wispr', 'Big mode has part of its model on your graphics card.'] : ['Ready to help', 'Big mode loads when Wispr next needs to think.'];

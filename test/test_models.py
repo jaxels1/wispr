@@ -143,6 +143,11 @@ for sky, mode in (("/" * 80, "solo"), ("Blue.", "big")):
         r.leases = 0
         r.ensure()
         assert r.proc is not first and r.loaded_layers == 10 and r.mode == "big"
+        for left, least, most in ((time.time(), 20, 40), (0, 800, 1000)):   # the PC withdrew: short wait; a real fault: long
+            r.big_blocked_until = 0
+            r.ensure()
+            r.pc_left = left
+            assert r.ensure(failed=True)["mode"] == "solo" and least < r.big_blocked_until - time.time() < most
     r.stop()
 assert any("nonsense" in t for t in Hub.said)
 print("models: ok")
