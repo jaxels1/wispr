@@ -419,7 +419,8 @@ class Wispr:
         """What's actually true about Wispr right now, so it never has to guess."""
         l = self.lease or {}
         model = l.get("model") or "a local model"
-        where = ("split between the ThinkPad and your human's desktop graphics card (the desktop is idle, so you "
+        where = ("on your human's desktop PC, which reads the model from its SSD and graphics card (you borrowed it)"
+                 if l.get("where") == "pc" else "split between the ThinkPad and your human's desktop graphics card (the desktop is idle, so you "
                  "borrowed it)" if l.get("mode") == "big" else "on the ThinkPad's own processor, no graphics card")
         pc = {"idle": "idle", "lending": "idle and lending you its graphics card", "busy": "in use by your human",
               "gaming": "being used for a game", "off": "off or asleep"}.get(l.get("pc", ""), "unknown to you")

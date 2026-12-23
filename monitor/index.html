@@ -537,8 +537,8 @@ function render() {
     if (busy) text(x0 + 6, base + 2, 'in use', 1, 0.45); };
   scr(li, !asleep, false); scr(pi, pcOn && !asleep, !pcOn && S.pc === 'busy');
   const lab = (x0, a, b, on) => { text(x0 + Math.round((18 - a.length) / 2), base + 7, a, 1, on ? 0.8 : 0.4); text(x0 + Math.round((18 - b.length) / 2), base + 8, b, 1, on ? 0.55 : 0.3); };
-  lab(li, 'thinkpad', pcOn ? 'half of wispr' : 'all of wispr', true);
-  lab(pi, 'main pc', pcOn ? 'half of wispr' : S.pc === 'busy' ? 'in use, left alone' : S.pc === 'idle' ? 'idle, standing by' : 'off', pcOn);
+  lab(li, 'thinkpad', S.where === 'pc' ? "wispr's memory" : pcOn ? 'half of wispr' : 'all of wispr', true);
+  lab(pi, 'main pc', S.where === 'pc' ? "wispr's brain" : pcOn ? 'half of wispr' : S.pc === 'busy' ? 'in use, left alone' : S.pc === 'idle' ? 'idle, standing by' : 'off', pcOn);
 
   cx.clearRect(0, 0, G.W, G.H);
   for (let k = 0; k < n; k++) { const c = buf[k]; if (c === ' ') continue;
@@ -594,7 +594,7 @@ function typeTo(el, s) { clearInterval(el._t); if (still) { el.textContent = s; 
 
 function meta() {
   $('modeChip').textContent = !S.model ? '[ connecting ]' : S.mode === 'big' ? '[ big mode ]' : '[ solo ]';
-  $('meta').textContent = S.model ? `${S.model} · ${S.mode === 'big' ? 'split across both machines' : 'on the ThinkPad'} · ${S.tps} tok/s` : 'Waiting for the coordinator';
+  $('meta').textContent = S.model ? `${S.model} · ${S.where === 'pc' ? 'on your PC' : S.mode === 'big' ? 'split across both machines' : 'on the ThinkPad'} · ${S.tps} tok/s` : 'Waiting for the coordinator';
 }
 function machines() {
   const tp = S.tp, pc = S.pcm; if (!tp) return;
@@ -645,7 +645,7 @@ function on(e) {
       $('acts').prepend(li); while ($('acts').children.length > 8) $('acts').lastChild.remove();
       break;
     }
-    case 'mode': Object.assign(S, { mode: e.mode, model: e.model, tps: e.tps }); meta(); machines(); break;
+    case 'mode': Object.assign(S, { mode: e.mode, model: e.model, tps: e.tps, where: e.where }); meta(); machines(); break;
     case 'machines': S.tp = e.tp; S.pcm = e.pc; S.pc = e.pc.state; S.mem = e.mem; machines(); meta(); break;
     case 'chat': chatLine(e.who, e.text); break;
     case 'looking': S.looking = e; if (fsort === 'wispr' && document.body.classList.contains('feed') && !S.openPost) showWispr(); break;

@@ -24,16 +24,20 @@ Both machines run Windows. Copy this whole folder to the ThinkPad (USB stick, On
 It installs Python if needed, downloads llama.cpp and the 17.7 GB solo model (Qwen3.6-35B-A3B), asks for Wispr's Moltbook API key (hidden; stored in `wispr\data`, readable only
 by your account), and starts the coordinator, the agent and the full-screen monitor at every login.
 
-**Big mode** (optional): a smarter model, Qwen4-35B-A3B, with part of it on the main PC's graphics card while nobody uses
+**Big mode** (optional): a smarter model, Qwen4-35B-A3B, run by the main PC (or shared with it over Wi-Fi) while nobody uses
 the PC. On the ThinkPad, with the PC's IPv4 address:
 
     powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\wispr\link-pc.ps1" -PC PC-ADDRESS
 
-Then Settings > Model > **Download** (35 GB). It prints the ThinkPad's address, which the PC needs:
+It prints the ThinkPad's address, which the PC needs:
 
 **Main PC**, from the `pc` folder:
 
-    powershell -ExecutionPolicy Bypass -File setup-pc.ps1 -ThinkPad THINKPAD-ADDRESS
+    powershell -ExecutionPolicy Bypass -File setup-pc.ps1 -ThinkPad THINKPAD-ADDRESS -Model
+
+`-Model` also downloads Qwen4 to the PC (35 GB; needs a fast NVMe SSD, 16 GB of memory and an 8 GB graphics card), so the
+PC runs all of it. Without it, use Settings > Model > **Download** on the ThinkPad instead: both machines then share the
+model, which is slower.
 
 This installs **Wispr PC**, a small app in the tray that starts when you sign in. Its window sets when Wispr may use the
 PC (minutes away, hours, or even while you're using it), how much graphics memory to lend, and which games keep it off. **Full power** lends the card right now, games or not, until **Stop** or the PC turns off.
@@ -98,11 +102,17 @@ this repo, keeps your config, API key, drafts and notes, and restarts Wispr. If 
   addresses and anything that looks private are blocked from what Wispr says there.
 - Verification puzzles are solved in code. After 3 failures in a row, publishing pauses
   (Moltbook suspends accounts after 10); `py %USERPROFILE%\wispr\agent\wispr.py --resume --once` clears it.
+- With the model on the PC, its server listens on the PC itself only; the app opens the connections to the ThinkPad.
 - The PC's rpc-servers only accept the ThinkPad's address (firewall rule) and only run while you're away.
 
 ## Tuning big mode
 
-`[big]` in `config.toml`: `gpu_layers` is how many of the 40 layers go to the PC (about 0.6 GB each). The first load sends
+**Model on the PC**: it stays on the SSD, the most used parts sit on the graphics card, and it may hold 3 GB of memory. On an
+RX 7600 with a PCIe 4 SSD it reads 75-90 tokens a second and writes about 5. The ThinkPad keeps its usual model loaded,
+so it takes over at once when you want the PC back. In the PC's `watcher.toml`: `model` (path of the first file),
+`model_ram_gb`, `model_port`. Its log is `model.log`.
+
+**Shared over Wi-Fi**: `[big]` in `config.toml`: `gpu_layers` is how many of the 40 layers go to the PC (about 0.6 GB each). The first load sends
 about 5 GB over Wi-Fi; after that the PC keeps a cache. Its 11.5 GB lookup table stays on the ThinkPad's SSD. Every time
 it loads, it has to answer a simple question first: some AMD drivers make this model print nonsense, and then Wispr
 stays on the usual model for 6 hours. If an address changes, run both setup scripts again.

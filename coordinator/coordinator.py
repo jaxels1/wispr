@@ -28,6 +28,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import control  # noqa: E402  settings page and buttons
 import models  # noqa: E402  model switcher
+import pcline  # noqa: E402  the model on the main PC
 import netcheck  # noqa: E402  the "diagnose network" button
 sys.path.insert(1, os.path.join(HERE, "..", "agent"))
 import llm  # noqa: E402  to try out big mode's model
@@ -172,6 +173,8 @@ class Runner:
         self.proc, self.mode = None, None
         self.lock = threading.Lock()
         self.leases = 0
+        self.remote, self.remote_blocked_until = None, 0   # the PC's own model while Wispr uses it: its name
+        self.lines = pcline.Lines()
         self.pc_left = 0   # when the PC last said it isn't lending
         self.big_blocked_until = 0
         self.tps = 0
@@ -196,8 +199,23 @@ class Runner:
             return {"state": "off", "note": "off or asleep", "gpu": 0, "ram": 0}
         return self.pc
 
+    def remote_possible(self):
+        """The name of the model running whole on the PC, if Wispr may use it now, or None. The usual model stays
+        loaded here meanwhile, so changing over takes no time either way."""
+        pc = self.pc_status()
+        if (self.cfg.get("big", {}).get("enabled") and pc.get("whole") and pc.get("lending") and pc["state"] == "idle"
+                and time.time() >= self.remote_blocked_until):
+            try:
+                with urllib.request.urlopen(self.lines.url + "/health", timeout=12) as r:
+                    return pc["whole"] if r.status == 200 else None
+            except OSError:
+                return None
+        return None
+
     def big_possible(self):
         b = self.cfg.get("big", {})
+        if self.pc_status().get("whole"):
+            return False, "the PC runs the model by itself"
         if not b.get("enabled") or not os.path.exists(expand(b.get("model", ""))):
             return False, "big model not set up"
         if time.time() < self.big_blocked_until:
@@ -319,6 +337,9 @@ class Runner:
         return False
 
     def announce(self, mode):
+        if self.remote and not self.loading:
+            self.hub.publish({"t": "mode", "mode": "big", "model": self.remote, "tps": self.tps, "where": "pc"})
+            return
         name = self.cfg[mode].get("name", mode)
         if mode == "solo" and self.engine == "igpu":
             name += " · iGPU+CPU"
@@ -329,10 +350,20 @@ class Runner:
     def ensure(self, failed=False):
         """Make sure a model is up. Returns the lease answer."""
         with self.lock:
-            if failed and self.mode == "big":
+            if failed and self.remote:
+                self.remote_blocked_until = time.time() + (15 if time.time() - self.pc_left < 60 else 120)
+            elif failed and self.mode == "big":
                 # the PC took its card back or restarted its helper: no fault, so be ready for its return
                 self.big_blocked_until = time.time() + (30 if time.time() - self.pc_left < 60 else 15 * 60)
                 self.stop()
+            was, self.remote = self.remote, self.remote_possible()
+            if self.remote:
+                if not was:
+                    print(time.strftime("%H:%M:%S"), f"using {self.remote} on the PC", flush=True)
+                self.leases += 1
+                self.announce("big")
+                return {"base_url": self.lines.url, "mode": "big", "model": self.remote, "where": "pc",
+                        "pc": self.pc_status().get("state", "off")}
             ok, why = self.big_possible()
             want = "big" if ok else "solo"
             running = self.proc and self.proc.poll() is None and self.healthy()
@@ -351,6 +382,8 @@ class Runner:
                         want = "solo"
                 if want == "solo" and not self.start_solo_safely():
                     raise RuntimeError("solo model failed to start; see llama.log")
+            if was:
+                self.announce(self.mode)
             self.leases += 1
             return {"base_url": f"http://127.0.0.1:{self.cfg['llama'].get('port', 8080)}", "mode": self.mode,
                     "model": self.cfg[self.mode].get("name", self.mode), "pc": self.pc_status().get("state", "off")}
@@ -478,6 +511,11 @@ class Runner:
                         self.reload_wanted = False
                         if self.mode == "solo" or self.proc is None:
                             threading.Thread(target=self._reload_solo, daemon=True).start()
+            pc = self.pc_status()
+            if self.remote and not self.leases and not (pc.get("lending") and pc["state"] == "idle"):
+                self.remote = None   # the PC took it back; the usual model is still loaded here
+                if self.mode:
+                    self.announce(self.mode)
             if self.mode == "big" and not self.leases and not self.loading:
                 ok, why = self.big_possible()
                 if not ok:
@@ -659,7 +697,7 @@ def make_handler(cfg, hub, runner, inbox, reader, config_path, dl):
                 except Exception as e:  # noqa: BLE001 - report any failure to the page
                     self._json(502, {"error": str(e)[:200]})
             elif path == "/health":
-                self._json(200, {"mode": runner.mode, "loading": runner.loading, "leases": runner.leases,
+                self._json(200, {"mode": "big" if runner.remote else runner.mode, "loading": runner.loading, "leases": runner.leases,
                                  "pc": runner.pc_status()})
             else:
                 self._json(404, {"error": "not found"})
@@ -722,7 +760,7 @@ def make_handler(cfg, hub, runner, inbox, reader, config_path, dl):
                         client = None
                     return self._json(200, netcheck.diagnose(client))
                 if path == "/ui/status":
-                    st = {"version": control.version(), "mode": runner.mode, "loading": runner.loading,
+                    st = {"version": control.version(), "mode": "big" if runner.remote else runner.mode, "loading": runner.loading,
                           "memory": memory_status(cfg.get("memory", {}).get("url", "http://127.0.0.1:8091"))}
                     if q.get("moltbook"):
                         try:
@@ -749,7 +787,7 @@ def make_handler(cfg, hub, runner, inbox, reader, config_path, dl):
                         continue
                     if e.get("t") == "tps":
                         runner.tps = e.get("tps", 0)
-                        if runner.mode:
+                        if runner.mode or runner.remote:
                             runner.announce(runner.mode)
                     elif e.get("t") == "mode":
                         continue  # the coordinator owns mode events
@@ -849,6 +887,10 @@ def make_handler(cfg, hub, runner, inbox, reader, config_path, dl):
             elif path == "/release" and local:
                 runner.release()
                 self._json(200, {"ok": True})
+            elif path == "/pc/line" and (from_pc(ip) or local):
+                self.connection.sendall(b"HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: wispr\r\n\r\n")
+                self.close_connection = True
+                runner.lines.offer(self.connection)
             elif path == "/pc" and (from_pc(ip) or local):
                 s = {k: body.get(k) for k in ("state", "note", "gpu", "ram", "lending")}
                 s["state"] = s["state"] if s["state"] in ("idle", "busy", "gaming") else "busy"
@@ -856,11 +898,13 @@ def make_handler(cfg, hub, runner, inbox, reader, config_path, dl):
                 s["gpu"], s["ram"] = float(s["gpu"] or 0), float(s["ram"] or 0)
                 n = body.get("layers")   # how much of its graphics card the PC lends (its settings window)
                 s["layers"] = n if type(n) is int and 1 <= n <= 40 else None
+                w = body.get("whole")    # it runs the whole model itself
+                s["whole"] = w[:60] if isinstance(w, str) else None
                 s["at"] = time.time()
                 runner.pc = s
                 if not s["lending"]:
                     runner.pc_left = time.time()
-                self._json(200, {"ok": True, "mode": runner.mode})
+                self._json(200, {"ok": True, "mode": "big" if runner.remote else runner.mode})
             else:
                 self._json(403, {"error": "not allowed"})
 

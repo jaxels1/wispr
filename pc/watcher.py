@@ -30,6 +30,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import tray  # noqa: E402
+import whole  # noqa: E402
 
 NO_WINDOW = 0x08000000
 
@@ -214,8 +215,8 @@ def clean(changes):
             if isinstance(v, bool) or not isinstance(v, int) or not low <= v <= high:
                 raise ValueError(f"pick a whole number from {low} to {high}")
         elif key == "lend_gb":
-            if v not in LAYERS:
-                raise ValueError("pick 3, 4, 5 or 6 GB")
+            if v not in whole.EXPERTS:
+                raise ValueError("pick 4, 5 or 6 GB")
         elif key in ("hours_from", "hours_to"):
             if not isinstance(v, str) or not re.fullmatch(r"(([01]\d|2[0-3]):[0-5]\d)?", v):
                 raise ValueError("use a time like 22:00")
@@ -361,7 +362,8 @@ class App:
 
     def view(self):
         c = self.cfg
-        return {"app": "wispr-pc", **{k: c[k] for k in DEFAULTS}, **self.status, "idle_s": int(self.idle),
+        return {"app": "wispr-pc", **{k: c[k] for k in DEFAULTS}, "lend_gb": max(4, c["lend_gb"]), **self.status,
+                "idle_s": int(self.idle), "whole": bool(getattr(self, "whole", None) and self.whole.available()),
                 "problem": self.problem, "paused_s": max(0, int(self.pause_until - time.time())),
                 "thinkpad": re.sub(r"^https?://|:\d+/?$", "", c["coordinator"]),
                 "full": self.full, "login": os.path.exists(self.login_files()[0]), "programs": self.programs}
@@ -384,6 +386,8 @@ class App:
 
     def watch(self):
         cfg, lender, last_heavy = self.cfg, Lender(self.cfg), 0
+        self.whole = whole.Whole(cfg, os.path.dirname(self.path), lender.tie, expand)
+        self.whole.keep_lines()
         never_games = {"explorer.exe", "searchhost.exe", "lockapp.exe", "shellexperiencehost.exe",
                        "applicationframehost.exe", "msedge.exe", "claude.exe", *cfg.get("not_games", [])}
         try:
@@ -395,16 +399,18 @@ class App:
                     print(time.ctime(), "error:", repr(e), flush=True)
                     if not self.full:
                         lender.stop()
+                        self.whole.stop()
                 self.wake.wait(cfg.get("interval_seconds", 3))
         finally:
             lender.stop()
+            self.whole.stop()
             keep_awake(False)
             report(cfg["coordinator"], {"state": "busy", "note": "app closed", "lending": False, "gpu": 0, "ram": 0})
 
     def look(self, cfg, lender, last_heavy, never_games):
         idle = self.idle = idle_seconds()
         procs = processes()
-        mine = lender.pids()
+        mine = lender.pids() | self.whole.pids()
         util, gmem = gpu_counters()
         full, fg = foreground_fullscreen()
         game = next((g for g in cfg["games"] if g in procs), None)
@@ -416,20 +422,27 @@ class App:
         state, note, lend = decide(cfg, idle, game, time.time() - last_heavy < 60, time.strftime("%H:%M"),
                                    self.pause_until > time.time(), power)
         ram = sum(m for lst in procs.values() for pid, m in lst if pid in mine) / 2**20
-        if ram > cfg.get("ram_limit_gb", 2.5):
+        alone = self.whole.available()   # the model is on this PC: run all of it here; otherwise lend the card
+        if ram > cfg.get("ram_limit_gb", 2.5) and not alone:
             lender.stop()  # started again on the next round
             lend, note = False, "restarting its helper"
-        if lend and not self.quitting and not lender.running():
+        waiting = self.whole.want(alone and lend and not self.quitting, max(LAYERS) if power else cfg["lend_gb"])
+        if alone:
+            if lender.running():
+                lender.stop()
+        elif lend and not self.quitting and not lender.running():
             lender.start()
         elif not lend and lender.running():
             lender.stop()
         keep_awake(lend and (power or cfg["keep_awake_while_lending"]))
-        mine = lender.pids()
-        self.status = {"state": state, "note": note + (", helping" if lend else ""), "lending": bool(mine),
+        mine = lender.pids() | self.whole.pids()
+        lending = self.whole.ready if alone else bool(mine)
+        self.status = {"state": state, "note": note + (", " + waiting if waiting else ", helping" if lend else ""), "lending": lending,
                        "gpu": round(sum(v for pid, v in gmem.items() if pid in mine) / 2**30, 1),
                        "ram": round(ram, 1)}
         self.programs = sorted(p for p in procs if p.endswith(".exe"))
-        problem = report(cfg["coordinator"], {**self.status, "layers": LAYERS[max(LAYERS)] if power else LAYERS.get(cfg["lend_gb"], 9)})
+        problem = report(cfg["coordinator"], {**self.status, "whole": whole.NAME if alone else None,
+                                              "layers": LAYERS[max(LAYERS)] if power else LAYERS.get(cfg["lend_gb"], 9)})
         if problem != self.problem:
             print(time.ctime(), "ThinkPad:", problem or "connected", flush=True)
         self.problem = problem

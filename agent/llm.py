@@ -38,7 +38,7 @@ def chat(base_url, messages, on_think=None, on_say=None, think=True, max_tokens=
         body.update(reasoning_budget_tokens=int(think_budget), reasoning_budget_message="\nThat's enough thinking. My answer:\n")
     u = urllib.parse.urlsplit(base_url.rstrip("/"))
     conn = http.client.HTTPConnection(u.hostname, u.port or 80, timeout=timeout)
-    cut = {"stopped": False, "done": False, "over": False}
+    cut = {"stopped": False, "done": False, "over": False, "end": False}
 
     def watch():
         # A long prompt can take minutes before the first byte comes back, so check stop() on a timer
@@ -101,6 +101,7 @@ def chat(base_url, messages, on_think=None, on_say=None, think=True, max_tokens=
                 continue
             data = line[5:].strip()
             if data == "[DONE]":
+                cut["end"] = True
                 break
             try:
                 obj = json.loads(data)
@@ -126,7 +127,7 @@ def chat(base_url, messages, on_think=None, on_say=None, think=True, max_tokens=
             if think_budget and len(reasoning) > think_budget * 1.2 + 30 and not content:   # it didn't: cut it off here
                 cut["over"] = True  # closing the connection makes llama-server drop the request
                 break
-    except OSError as e:
+    except (OSError, http.client.HTTPException) as e:
         if cut["stopped"]:
             raise Interrupted() from None
         raise LLMError(f"model server: {e}") from None
@@ -137,6 +138,8 @@ def chat(base_url, messages, on_think=None, on_say=None, think=True, max_tokens=
         raise Interrupted()
     if cut["over"]:
         raise OverThought("".join(reasoning).strip())
+    if not cut["end"]:   # the server went away mid-answer: half an answer must not be posted
+        raise LLMError("model server: it stopped in the middle of an answer")
     if inline["buf"]:
         _out(inline["buf"])
     secs = max(time.time() - t0, 0.001)

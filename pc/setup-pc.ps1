@@ -7,6 +7,7 @@
 #   4. starts the app at every sign-in, adds it to the Start menu and desktop, and opens it
 param(
   [Parameter(Mandatory = $true)][string]$ThinkPad,
+  [switch]$Model,   # also download Qwen4 (35 GB), so this PC runs it by itself instead of sharing it over Wi-Fi
   [string]$Build = "b13558"
 )
 $ErrorActionPreference = 'Stop'
@@ -34,8 +35,19 @@ foreach ($flag in '-H', '-p', '-d', '-c') {
   if ($help -notmatch "(?m)^\s*$flag[ ,]") { Write-Warning "rpc-server in this build may not take $flag; check $dest\rpc-server-help.txt and watcher.toml" }
 }
 
+if ($Model) {
+  $models = Join-Path $dest 'models'; New-Item -ItemType Directory -Force $models | Out-Null
+  foreach ($n in 1, 2) {
+    $f = "Qwen4-35B-A3B-UD-Q4_K_M-0000$n-of-00002.gguf"
+    if (Test-Path "$models\$f") { continue }
+    curl.exe -L --fail -C - -o "$models\$f.part" "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/UD-Q4_K_M/$f"
+    if ($LASTEXITCODE -ne 0) { throw "the download stopped; run this again to carry on" }
+    Move-Item "$models\$f.part" "$models\$f"
+  }
+}
+
 # --- 2. watcher
-foreach ($f in 'watcher.py', 'tray.py', 'app.html', 'wispr.ico') { Copy-Item -Force (Join-Path $here $f) $dest }
+foreach ($f in 'watcher.py', 'tray.py', 'whole.py', 'app.html', 'wispr.ico') { Copy-Item -Force (Join-Path $here $f) $dest }
 $toml = Join-Path $dest 'watcher.toml'
 if (-not (Test-Path $toml)) {
   (Get-Content (Join-Path $here 'watcher.example.toml') -Raw).
@@ -75,7 +87,7 @@ if (-not (Test-Path "$dest\Wispr watcher.lnk")) { Add-Shortcut (Join-Path ([Envi
 Add-Shortcut (Join-Path ([Environment]::GetFolderPath('Programs')) 'Wispr PC.lnk') ' --open'
 Add-Shortcut (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Wispr PC.lnk') ' --open'
 Get-CimInstance Win32_Process -Filter "Name='pythonw.exe'" | Where-Object CommandLine -like '*wispr-pc*watcher.py*' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
-Get-Process ggml-rpc-server -ErrorAction SilentlyContinue | Where-Object Path -eq $exe | Stop-Process -Force
+Get-Process ggml-rpc-server, llama-server -ErrorAction SilentlyContinue | Where-Object Path -like "$llama\*" | Stop-Process -Force
 Start-Sleep 1
 Start-Process $py -ArgumentList "`"$dest\watcher.py`" `"$toml`" --open" -WorkingDirectory $dest
 if (Test-NetConnection $ip -Port 8090 -InformationLevel Quiet -WarningAction SilentlyContinue) { Write-Host "The ThinkPad answers." -ForegroundColor Green }

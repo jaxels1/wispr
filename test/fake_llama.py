@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 args = sys.argv[1:]
 port = int(args[args.index("--port") + 1])
 rpc = args[args.index("--rpc") + 1] if "--rpc" in args else None
-MODE = "big" if rpc else "solo"
+MODE = "big" if rpc or "-cmoe" in args else "solo"
 IGPU = "--n-cpu-moe" in args
 print("fake llama", MODE, "igpu" if IGPU else "", " ".join(args), flush=True)
 FIT = 2 if "-nkvo" in args else 1 if "-ctk" in args else 0
@@ -132,6 +132,13 @@ class H(BaseHTTPRequestHandler):
             think += " hmm" * int(os.environ["FAKE_THINK_WORDS"])
         if think and body.get("reasoning_budget_tokens") and not os.environ.get("FAKE_NO_BUDGET"):
             think = " ".join(think.split(" ")[:body["reasoning_budget_tokens"]]) + body.get("reasoning_budget_message", "")
+        if not body.get("stream"):
+            b = json.dumps({"choices": [{"message": {"content": say}}]}).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(b)))
+            self.end_headers()
+            self.wfile.write(b)
+            return
         pre = float(os.environ.get("FAKE_PREFILL", "0"))  # pretend to read a long prompt
         time.sleep(pre / 2)  # first half: not even headers, like a busy llama-server
         self.send_response(200)

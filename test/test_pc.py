@@ -132,10 +132,10 @@ try:
     refuse.clear()
     call("/pause", {"on": False})
     until(lambda v: v["lending"], "resuming")
-    call("/set", {"lend_gb": 3, "games": ["Foo Bar.exe"]})
+    call("/set", {"lend_gb": 4, "games": ["Foo Bar.exe"]})
     with open(path, encoding="utf-8") as f:
         saved = tomllib.loads(f.read())
-    assert saved["lend_gb"] == 3 and saved["games"] == ["foo bar.exe"] and saved["servers"] == cfg["servers"]
+    assert saved["lend_gb"] == 4 and saved["games"] == ["foo bar.exe"] and saved["servers"] == cfg["servers"]
     assert w.clean({"thinkpad": "10.0.0.7"}) == {"coordinator": "http://10.0.0.7:8090"}
     assert call("/login", {"on": False})[1]["login"] is False and os.path.exists(os.path.join(tmp, "Wispr watcher.lnk"))
     assert call("/login", {"on": True})[1]["login"] is True and not os.path.exists(os.path.join(tmp, "Wispr watcher.lnk"))
