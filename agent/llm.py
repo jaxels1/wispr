@@ -34,6 +34,8 @@ def chat(base_url, messages, on_think=None, on_say=None, think=True, max_tokens=
     body = {"messages": msgs, "stream": True, "max_tokens": max_tokens, "temperature": temperature,
             "top_p": 0.9, "chat_template_kwargs": {"enable_thinking": bool(think)},
             "return_progress": True}  # llama-server reports how far it has read a long prompt
+    if think and think_budget:   # llama-server ends the thinking itself, so the prompt isn't read a second time
+        body.update(reasoning_budget_tokens=int(think_budget), reasoning_budget_message="\nThat's enough thinking. My answer:\n")
     u = urllib.parse.urlsplit(base_url.rstrip("/"))
     conn = http.client.HTTPConnection(u.hostname, u.port or 80, timeout=timeout)
     cut = {"stopped": False, "done": False, "over": False}
@@ -121,7 +123,7 @@ def chat(base_url, messages, on_think=None, on_say=None, think=True, max_tokens=
                 emit_content(d["content"])
             if tokens % 20 == 0 and garbage("".join((content or reasoning)[-40:])):
                 raise LLMError("the model is only repeating one character")
-            if think_budget and len(reasoning) > think_budget and not content:
+            if think_budget and len(reasoning) > think_budget * 1.2 + 30 and not content:   # it didn't: cut it off here
                 cut["over"] = True  # closing the connection makes llama-server drop the request
                 break
     except OSError as e:

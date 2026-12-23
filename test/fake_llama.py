@@ -130,6 +130,8 @@ class H(BaseHTTPRequestHandler):
             think = ""
         elif think and os.environ.get("FAKE_THINK_WORDS"):  # a long-winded thinker, like the real one
             think += " hmm" * int(os.environ["FAKE_THINK_WORDS"])
+        if think and body.get("reasoning_budget_tokens") and not os.environ.get("FAKE_NO_BUDGET"):
+            think = " ".join(think.split(" ")[:body["reasoning_budget_tokens"]]) + body.get("reasoning_budget_message", "")
         pre = float(os.environ.get("FAKE_PREFILL", "0"))  # pretend to read a long prompt
         time.sleep(pre / 2)  # first half: not even headers, like a busy llama-server
         self.send_response(200)

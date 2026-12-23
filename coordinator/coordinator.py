@@ -205,6 +205,8 @@ class Runner:
         pc = self.pc_status()
         if pc["state"] != "idle" or not pc.get("lending"):
             return False, f"PC {pc['note']}"
+        if self.mode == "big" and self.proc and self.proc.poll() is None:
+            return True, "PC idle"   # its helper takes one connection at a time and big mode holds it: a check would be refused
         host = self.cfg["pc"]["host"]
         for port in b.get("rpc_ports", [47052]):
             try:
@@ -235,6 +237,8 @@ class Runner:
             host = self.cfg["pc"]["host"]
             cmd += ["--rpc", ",".join(f"{host}:{p}" for p in m.get("rpc_ports", [47052]))]
             cmd += ["-ngl", str(self.big_layers())]
+            # saved prompts may take 8 GB by default, and the ThinkPad's memory is nearly full with this model
+            cmd += ["--cache-ram", "1536", "--ctx-checkpoints", "8"]
             if m.get("tensor_split"):
                 cmd += ["--tensor-split", str(m["tensor_split"])]
         elif engine == "igpu":

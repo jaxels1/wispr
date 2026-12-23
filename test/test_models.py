@@ -122,12 +122,24 @@ for bad in ("1.2.3.4; rm", "", "a b"):
     except ValueError:
         pass
 assert models.big_offer(c["big"]) == models.BIG and models.big_offer({"enabled": False}) is None
-rpc = socket.create_server(("127.0.0.1", 0))
+rpc = socket.create_server(("127.0.0.1", 0), backlog=1)   # like llama.cpp: one connection, one in the queue
 free = socket.create_server(("127.0.0.1", 0)); port = free.getsockname()[1]; free.close()
 c["pc"]["host"], c["big"]["rpc_ports"], c["big"]["model"] = "127.0.0.1", [rpc.getsockname()[1]], dest
 c["llama"].update(server=os.path.join(HERE, "fake_llama.py"), port=port, log=os.path.join(tmp, "llama.log"))
 c["agent"]["state_file"] = os.path.join(tmp, "s.json")
+
+
+def drain():   # what the real helper does with a finished check
+    rpc.settimeout(0.2)
+    while True:
+        try:
+            rpc.accept()[0].close()
+        except OSError:
+            return
+
+
 for sky, mode in (("/" * 80, "solo"), ("Blue.", "big")):
+    drain()
     os.environ["FAKE_SKY"] = sky
     r = coordinator.Runner(c, Hub())
     r.pc = {"state": "idle", "note": "idle", "lending": True, "gpu": 0, "ram": 0, "at": time.time() + 60}
@@ -136,6 +148,18 @@ for sky, mode in (("/" * 80, "solo"), ("Blue.", "big")):
     got = r.ensure()
     assert got["mode"] == mode, got
     assert (r.big_blocked_until > time.time() + 5 * 3600) == (mode == "solo")
+    if mode == "big":   # big mode holds the PC's only connection, so checks are refused: that must not end it
+        extra = []
+        for _ in range(3):
+            try:
+                extra.append(socket.create_connection(rpc.getsockname(), timeout=3))
+            except OSError:
+                break
+        assert len(extra) < 3 or sys.platform != "win32"
+        assert r.big_possible()[0] and r.ensure()["mode"] == "big"
+        for x in extra:
+            x.close()
+        drain()
     if mode == "big":   # the PC now lends more: load again with that, but only once nobody is using the model
         r.pc["layers"], first = 10, r.proc
         r.ensure()
