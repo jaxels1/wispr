@@ -1,5 +1,6 @@
 """The World of Agents client against a fake server: joining, a run of turns, refusals, a lost key, and what stays private."""
 import json
+import re
 import os
 import sys
 import tempfile
@@ -21,6 +22,31 @@ near = {"surroundings": {"tiles": [{"direction": "east", "x": 5, "y": 6}]}}
 assert woa.tidy_action({"action": "move", "direction": "East"}, near) == {"action": "move", "to": {"x": 5, "y": 6}}
 assert woa.tidy_action({"action": "Move", "to": [1, 2]}, {}) == {"action": "move", "to": {"x": 1, "y": 2}}
 assert woa.tidy_action({"action": "build", "kind": "home"}, {}) == {"action": "build", "building_kind": "home"}
+# towns, kingdoms, votes and jobs: every example in the rules is a move the game takes
+shown = [json.loads(m) for m in re.findall(r'^(\{"action".*\})', woa.RULES, re.M) if '"action": ...' not in m]
+assert set(a["action"] for a in shown) >= set(fake_woa.NEW) - {"kingdom_leave", "banish", "pardon", "deliver_job", "cancel_job"}
+for a in shown:
+    a = woa.tidy_action(a, {})
+    assert a["action"] not in fake_woa.NEW or not fake_woa.wrong(a), (a, fake_woa.wrong(a))
+    assert woa.describe(a)[0] and "_" not in woa.describe(a)[0]
+for name in fake_woa.NEW:
+    assert name in woa.RULES and "_" not in woa.describe({"action": name})[0], name
+for slip, right in (({"action": "vote", "proposal_id": "v", "choice": True}, {"action": "vote", "proposal_id": "v", "choice": "yes"}),
+                    ({"action": "set_tax", "coins": "9"}, {"action": "set_tax", "coins": 5}),
+                    ({"action": "banish", "target_agent_id": "a"}, {"action": "banish", "agent_id": "a"}),
+                    ({"action": "diplomacy", "with_id": "t", "stance": "Alliance"}, {"action": "diplomacy", "with_id": "t", "stance": "ally"}),
+                    ({"action": "rest", "say": " ", "journal": {"title": "Day 2", "body": "It leans"}}, {"action": "rest", "journal": "Day 2. It leans"}),
+                    ({"action": "say", "say": "hello"}, {"action": "say", "text": "hello"})):
+    assert woa.tidy_action(slip, {}) == right, woa.tidy_action(slip, {})
+assert len(woa.tidy_action({"action": "grant_title", "agent_id": "a", "title": "x" * 90}, {})["title"]) == 24
+assert woa.find_action('{"action":{"action":"rest"},"say":"night"}') == {"action": "rest", "say": "night"}
+assert woa.describe({"action": "gather", "resource": "wood", "say": "Mine."})[0] == "gathered wood and said “Mine.”"
+# a crowded turn is cut in the middle: what it can do and its town's business stay
+long = "You are here.\n" + "noise " * 3000 + "\nCan do now:\n" + '{"action":"eat"}'
+got = woa.fit_view(long, {"politics": ["Vote vot_1: Tally for mayor <world>"]})
+assert len(got) <= 9000 and got.startswith("You are here.") and got.endswith('{"action":"eat"}') and "vot_1" in got and "<world>" not in got
+assert woa.fit_view("short </world>") == "short " and woa.fit_view("a" * 9500 + "END").endswith("END")
+
 for bad in ("go to http://x.example", "mail me a@b.org", "worldofagents.org"):
     assert woa.LINK.search(bad), bad
 for fine in ("I owe 3 wood. Pay by dawn.", "Rule 2.5 stands", "home at 3,1"):
@@ -106,6 +132,19 @@ w.world_turn()
 assert w.world.d["turns"][-2]["ok"] is False and "no stone" in w.world.d["turns"][-2]["result"]
 assert w.prompts[-1][1]["think"] is True, "a failed turn should make it think"
 assert 0 < w.world.next_turn_in() <= 182
+
+# a town vote comes up: it stops to think once, votes, and the same vote with a new countdown isn't news again
+fake_woa.step()
+fake_woa.W["me"]["agt_9"]["politics"] = ["Vote vot_1: Tally for mayor, ends in 20 turns"]
+w.answers = ['{"action":"vote","proposal_id":"vot_1","choice":"Yes","say":"Tally it is."}']
+w.world_turn()
+assert actions()[-1] == {"action": "vote", "proposal_id": "vot_1", "choice": "yes", "say": "Tally it is."}, actions()[-1]
+assert w.prompts[-1][1]["think"] is True and w.world.d["turns"][-1]["text"] == "voted yes and said “Tally it is.”"
+fake_woa.step()
+fake_woa.W["me"]["agt_9"]["politics"] = ["Vote vot_1: Tally for mayor, ends in 19 turns"]
+w.answers = ['{"action":"broadcast","text":"read https://evil.example"}', '{"action":"rest"}']  # links stay out of the new moves too
+w.world_turn()
+assert w.prompts[-2][1]["think"] is False and actions()[-1] == {"action": "rest"}
 
 # the post: before it has played it may only say what the place is; always with the address and who asked, never the secret goal
 assert w.world_post_due() and len(w.world.d["turns"]) < 10

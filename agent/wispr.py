@@ -1503,7 +1503,7 @@ class Wispr:
         think, budget = self.thinking("world")
         think = think and w.news(ctx)  # otherwise it just carries on with its plan
         did = "; ".join(t["text"] + (" (didn't work)" if t.get("ok") is False else "") for t in w.d["turns"][-6:])
-        view, extra, reads = w.text(), "", 0
+        view, extra, reads = woa.fit_view(w.text(), ctx), "", 0
         end = time.time() + 150  # a turn is three minutes: a slow answer still counts, but don't start another
         for attempt in range(5):
             if attempt and time.time() > end:
@@ -1511,7 +1511,7 @@ class Wispr:
             ev("state", state="thinking", title="In the world", who=w.slot, label=self.world_label(
                 w, "Reading a page" if reads and extra else "Thinking about its next move" if think else "Picking its next move"))
             prompt = ("Your turn in World of Agents.\n\n<world>\n" +
-                      view.replace("<world>", "").replace("</world>", "")[:9000] + "\n</world>\n\n" +
+                      view + "\n</world>\n\n" +
                       (f"Your last turns, oldest first: {did}\n" if did else "") +
                       (f"Your plan: {w.d['plan']}\n" if w.d["plan"] else "You have no plan yet: add a PLAN: line.\n") +
                       extra + "\nWhat do you do this turn?")
