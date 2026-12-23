@@ -20,6 +20,9 @@ SPLIT_RE = re.compile(r"-(\d{5})-of-(\d{5})\.gguf$")
 QUANT_RE = re.compile(r"-(UD-)?(I?Q\d\w*|MXFP4\w*|BF16|F16|F32)$", re.I)
 # what Settings > Model offers with one button: newer and stronger than Qwen3-30B-A3B, and a bit smaller
 PICK = {"name": "Qwen3.6-35B-A3B", "repo": "unsloth/Qwen3.6-35B-A3B-GGUF", "file": "Qwen3.6-35B-A3B-UD-IQ4_XS.gguf", "gb": 17.73}
+# big mode's smarter model. The second part is a lookup table that stays on the SSD, so only the first needs memory.
+BIG = {"name": "Qwen4-35B-A3B", "repo": "unsloth/Qwen4-35B-A3B-GGUF", "gb": 35.18,
+       "file": "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf"}
 RAM_GB = 32
 FITS_GB = 24  # leaves room for Windows, the context and the memory models
 
@@ -44,6 +47,13 @@ def pick(current_path):
     if os.path.basename(current_path or "") == PICK["file"]:
         return None
     return {**PICK, "have": os.path.exists(os.path.join(MODELS, PICK["file"]))}
+
+
+def big_offer(big):
+    """Big mode's model for the settings page while it's still missing, or None."""
+    if not big.get("enabled") or os.path.exists(os.path.expanduser(big.get("model", ""))):
+        return None
+    return BIG if os.path.basename(big.get("model", "")) == os.path.basename(BIG["file"]) else None
 
 
 def local(current_path):

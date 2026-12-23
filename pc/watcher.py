@@ -201,6 +201,10 @@ def main():
             state, note = "idle", f"idle {int(idle // 60)} min"
 
         lend = state == "idle" and cfg.get("lend", True)
+        ram = sum(m for lst in procs.values() for pid, m in lst if pid in mine) / 2**20
+        if ram > cfg.get("ram_limit_gb", 2.5):
+            lender.stop()  # started again on the next round
+            lend, note = False, "restarting its helper"
         if lend and not lender.running():
             lender.start()
         elif not lend and lender.running():

@@ -34,6 +34,8 @@ turn = [0]
 
 
 def answer(prompt):
+    if "What color is the sky" in prompt:
+        return "", os.environ.get("FAKE_SKY", "Blue.")
     if "Your turn in World of Agents" in prompt:
         line = WORLD[turn[0] % len(WORLD)]
         turn[0] += 1

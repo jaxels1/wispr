@@ -10,6 +10,8 @@ import sys
 import time
 import tomllib
 
+import models
+
 W = os.path.join(os.path.expanduser("~"), "wispr")
 
 # what the settings page may change: (section, key) -> (type, min, max)
@@ -131,6 +133,25 @@ def set_solo_model(config_path, model_path, name):
     os.replace(tmp, config_path)
 
 
+def link_pc(config_path, host):
+    """Turn big mode on with this PC (thinkpad/link-pc.ps1): the smarter model, its last layers on the PC's graphics card."""
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]{0,62}", host):
+        raise ValueError("that doesn't look like a PC name or address")
+    with open(config_path, encoding="utf-8-sig") as f:
+        text = f.read()
+    text = set_value(text, "pc", "host", host)
+    for k, v in (("enabled", True), ("name", models.BIG["name"]),
+                 ("model", "~/wispr/models/" + os.path.basename(models.BIG["file"])), ("rpc_ports", [47052]),
+                 ("gpu_layers", 9), ("tensor_split", ""),
+                 ("extra_args", "-np 1 --lazy-mode on -ot per_layer_token_embd=CPU")):
+        text = set_value(text, "big", k, v)
+    tomllib.loads(text)
+    tmp = config_path + ".tmp"
+    with open(tmp, "w", encoding="utf-8", newline="") as f:
+        f.write(text)
+    os.replace(tmp, config_path)
+
+
 # ---------------------------------------------------------------- reading
 def drafts(cfg, limit=60):
     p = expand(cfg.get("agent", {}).get("drafts_file", "~/wispr/data/drafts.jsonl"))
@@ -209,3 +230,8 @@ def run(action):
             "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }")
         return "Closing. Double-click Wispr on the desktop to open it again."
     raise ValueError("unknown action")
+
+
+if __name__ == "__main__" and len(sys.argv) == 4 and sys.argv[1] == "link":
+    link_pc(sys.argv[2], sys.argv[3])
+    print("big mode is on in the config")

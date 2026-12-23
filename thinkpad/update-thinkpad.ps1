@@ -108,6 +108,7 @@ Get-ChildItem $W -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse 
 
 # keep a copy of this script and a desktop shortcut, so next time is one double-click
 Copy-Item "$src\thinkpad\update-thinkpad.ps1" "$W\update.ps1" -Force
+Copy-Item "$src\thinkpad\link-pc.ps1" "$W\link-pc.ps1" -Force
 if (Test-Path "$src\thinkpad\setup-memory.ps1") { Copy-Item "$src\thinkpad\setup-memory.ps1" "$W\setup-memory.ps1" -Force }
 $desk = [Environment]::GetFolderPath('Desktop')
 $s = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $desk 'Update Wispr.lnk'))

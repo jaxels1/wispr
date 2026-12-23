@@ -119,6 +119,8 @@ def chat(base_url, messages, on_think=None, on_say=None, think=True, max_tokens=
             if d.get("content"):
                 tokens += 1
                 emit_content(d["content"])
+            if tokens % 20 == 0 and garbage("".join((content or reasoning)[-40:])):
+                raise LLMError("the model is only repeating one character")
             if think_budget and len(reasoning) > think_budget and not content:
                 cut["over"] = True  # closing the connection makes llama-server drop the request
                 break
@@ -138,6 +140,12 @@ def chat(base_url, messages, on_think=None, on_say=None, think=True, max_tokens=
     secs = max(time.time() - t0, 0.001)
     return {"reasoning": "".join(reasoning).strip(), "content": "".join(content).strip(),
             "tokens": tokens, "seconds": secs, "tps": round(tokens / secs, 1)}
+
+
+def garbage(text):
+    """A broken model run repeats one character forever ("//////", "000000"); some graphics drivers cause it."""
+    end = text.rstrip()[-40:]
+    return len(end) == 40 and len(set(end)) == 1 and end[0] not in "-=_*~#."
 
 
 class WordBuffer:

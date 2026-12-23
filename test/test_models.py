@@ -98,4 +98,44 @@ assert r.cfg["solo"]["model"] == "new.gguf" and any("Broken didn't start" in t f
 # thinking is switched off the way every Qwen understands; Qwen3.6 would read "/no_think" as part of the message
 llm.chat(models.HF, [{"role": "user", "content": "hello"}], think=False)
 assert SENT[0]["messages"][-1]["content"] == "hello" and SENT[0]["chat_template_kwargs"] == {"enable_thinking": False}
+assert llm.garbage("hi " + "/" * 50) and llm.garbage("0" * 60) and not llm.garbage("-" * 60) and not llm.garbage("a normal answer " * 5)
+
+# big mode: linking a PC, then loading it for real (with stand-ins), and refusing it when it talks nonsense
+import control  # noqa: E402
+import socket  # noqa: E402
+import tomllib  # noqa: E402
+conf = os.path.join(tmp, "config.toml")
+with open(os.path.join(HERE, "..", "config.example.toml"), encoding="utf-8") as f:
+    example = f.read()
+old = re.sub(r"\[big\].*?\n(?=\[memory\])", '[big]  # old\nenabled = false\nrpc_ports = [50052, 50053]\ntensor_split = "10,12"  # x\n\n', example, flags=re.S)
+for text in (example, old):
+    with open(conf, "w", encoding="utf-8") as f:
+        f.write(text)
+    control.link_pc(conf, "10.0.0.5")
+    c = tomllib.load(open(conf, "rb"))
+    assert c["pc"]["host"] == "10.0.0.5" and c["big"]["enabled"] and c["big"]["rpc_ports"] == [47052] and not c["big"]["tensor_split"]
+    assert c["solo"]["name"] == "Qwen3.6-35B-A3B"
+for bad in ("1.2.3.4; rm", "", "a b"):
+    try:
+        control.link_pc(conf, bad)
+        raise SystemExit("took a bad address")
+    except ValueError:
+        pass
+assert models.big_offer(c["big"]) == models.BIG and models.big_offer({"enabled": False}) is None
+rpc = socket.create_server(("127.0.0.1", 0))
+free = socket.create_server(("127.0.0.1", 0)); port = free.getsockname()[1]; free.close()
+c["pc"]["host"], c["big"]["rpc_ports"], c["big"]["model"] = "127.0.0.1", [rpc.getsockname()[1]], dest
+c["llama"].update(server=os.path.join(HERE, "fake_llama.py"), port=port, log=os.path.join(tmp, "llama.log"))
+c["agent"]["state_file"] = os.path.join(tmp, "s.json")
+for sky, mode in (("/" * 80, "solo"), ("Blue.", "big")):
+    os.environ["FAKE_SKY"] = sky
+    r = coordinator.Runner(c, Hub())
+    r.pc = {"state": "idle", "note": "idle", "lending": True, "gpu": 0, "ram": 0, "at": time.time() + 60}
+    cmd = r.command("big")
+    assert cmd[cmd.index("-ngl") + 1] == "9" and "per_layer_token_embd=CPU" in cmd and "--tensor-split" not in cmd
+    got = r.ensure()
+    assert got["mode"] == mode, got
+    assert (r.big_blocked_until > time.time() + 5 * 3600) == (mode == "solo")
+    r.stop()
+assert any("nonsense" in t for t in Hub.said)
 print("models: ok")

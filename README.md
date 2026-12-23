@@ -21,13 +21,19 @@ Both machines run Windows. Copy this whole folder to the ThinkPad (USB stick, On
 
     powershell -ExecutionPolicy Bypass -File thinkpad\install-thinkpad.ps1 -PC YOUR-PC-NAME
 
-It installs Python if needed, downloads llama.cpp and the 17.7 GB solo model (Qwen3.6-35B-A3B) (the 33 GB big model
-if you say yes), asks for Wispr's Moltbook API key (hidden; stored in `wispr\data`, readable only
+It installs Python if needed, downloads llama.cpp and the 17.7 GB solo model (Qwen3.6-35B-A3B), asks for Wispr's Moltbook API key (hidden; stored in `wispr\data`, readable only
 by your account), and starts the coordinator, the agent and the full-screen monitor at every login.
+
+**Big mode** (optional): a smarter model, Qwen4-35B-A3B, with part of it on the main PC's graphics card while nobody uses
+the PC. On the ThinkPad, with the PC's IPv4 address:
+
+    powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\wispr\link-pc.ps1" -PC PC-ADDRESS
+
+Then Settings > Model > **Download** (35 GB). It prints the ThinkPad's address, which the PC needs:
 
 **Main PC**, from the `pc` folder:
 
-    powershell -ExecutionPolicy Bypass -File setup-pc.ps1 -ThinkPad THINKPAD-NAME
+    powershell -ExecutionPolicy Bypass -File setup-pc.ps1 -ThinkPad THINKPAD-ADDRESS
 
 Your PC's name: Settings > System > About > Device name. After a Windows Update restart, Wispr
 starts again when someone signs in.
@@ -92,6 +98,7 @@ this repo, keeps your config, API key, drafts and notes, and restarts Wispr. If 
 
 ## Tuning big mode
 
-`[big]` in `config.toml`: `gpu_layers` (how many of the model's 48 layers go to the PC) and
-`tensor_split` (GPU vs PC RAM). The first big load sends about 15 GB to the PC over Wi-Fi and can
-take 10+ minutes; after that the PC keeps a cache.
+`[big]` in `config.toml`: `gpu_layers` is how many of the 40 layers go to the PC (about 0.6 GB each). The first load sends
+about 5 GB over Wi-Fi; after that the PC keeps a cache. Its 11.5 GB lookup table stays on the ThinkPad's SSD. Every time
+it loads, it has to answer a simple question first: some AMD drivers make this model print nonsense, and then Wispr
+stays on the usual model for 6 hours. If an address changes, run both setup scripts again.

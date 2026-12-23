@@ -8,6 +8,7 @@ gpu_busy_percent = 35          # something else using the GPU this much = busy
 keep_awake_while_lending = false   # true = stop Windows sleeping while Wispr is using the PC
 interval_seconds = 3
 bind = "0.0.0.0"               # the firewall rule only lets the ThinkPad in
+ram_limit_gb = 2.5             # llama.cpp b13558 slowly leaks memory here; past this it starts afresh
 cache = true                   # rpc-server keeps model pieces on disk, so later loads skip Wi-Fi
 
 # Always counts as gaming while running, even if windowed. Add yours (exe names).
@@ -16,9 +17,5 @@ games = ["cs2.exe", "valorant-win64-shipping.exe", "fortnite-win64-shipping.exe"
          "overwatch.exe", "eldenring.exe", "gta5.exe", "rocketleague.exe"]
 
 [[servers]]                    # the RX 7600
-port = 50052
+port = 47052
 device = "Vulkan0"
-
-[[servers]]                    # this PC's CPU and RAM
-port = 50053
-device = "CPU"

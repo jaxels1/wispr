@@ -1452,7 +1452,7 @@ class Wispr:
             finally:
                 self.coord.release()
             if moved and helped == self.helped:
-                w.timed(time.time() - start, woa.model_name(self.lease))
+                w.timed(time.time() - start, (self.lease or {}).get("model") or "")
                 self.world_pace()
         except woa.WorldError as e:
             ev("action", text=f"{self.world_who(w)}: {w.trouble(e)}", crew=w.slot > 0)

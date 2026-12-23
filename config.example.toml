@@ -57,15 +57,15 @@ ctx = 16384
 engine = "cpu"            # "cpu", or "igpu": attention on the iGPU, experts on the CPU (Settings > Model > Engine)
 cpu_moe = 99              # with igpu: layers whose experts stay on the CPU (99 = all; lower puts more on the iGPU)
 
-[big]                     # ThinkPad + main PC over llama.cpp RPC
-enabled = true
-name = "Qwen3-Next-80B-A3B"
-model = "~/wispr/models/Qwen3-Next-80B-A3B-Thinking-UD-IQ3_XXS.gguf"
+[big]                     # a smarter model, shared with the main PC over llama.cpp RPC (thinkpad/link-pc.ps1 turns it on)
+enabled = false
+name = "Qwen4-35B-A3B"
+model = "~/wispr/models/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf"
 ctx = 16384
-rpc_ports = [50052, 50053]   # PC: 50052 = RX 7600 (8 GB), 50053 = PC CPU/RAM
-gpu_layers = 22           # of 48 layers, how many go to the PC; the rest stay on the ThinkPad
-tensor_split = "10,12"    # how those layers split between the two PC servers (GPU, CPU)
-load_timeout_s = 1800     # first big load sends ~15 GB over Wi-Fi; later loads use the PC's cache
+rpc_ports = [47052]       # the PC's graphics card (Windows often reserves 50000-50059 for itself)
+gpu_layers = 9            # of 40 layers, about 5 GB on an 8 GB card; the rest stays on the ThinkPad
+extra_args = "-np 1 --lazy-mode on -ot per_layer_token_embd=CPU"   # the 11.5 GB lookup table is read from the SSD
+load_timeout_s = 1800     # the first load sends about 5 GB over Wi-Fi; later ones use the PC's cache
 
 [memory]                   # notes kept by a small model on the NPU (thinkpad/setup-memory.ps1)
 url = "http://127.0.0.1:8091"

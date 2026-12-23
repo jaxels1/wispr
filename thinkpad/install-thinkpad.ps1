@@ -6,7 +6,7 @@
 #   1. installs Python 3.13 with winget if there's no Python 3.11+
 #   2. puts the agent, coordinator and monitor in %USERPROFILE%\wispr
 #   3. downloads llama.cpp b13558 (CPU build) into wispr\llama
-#   4. downloads the solo model (17.7 GB), and the big model (33 GB) if you say yes
+#   4. downloads the solo model (17.7 GB)
 #   5. writes wispr\config.toml and asks for Wispr's Moltbook API key (hidden; only your account can read the file)
 #   6. one firewall rule: port 8090 open to the main PC only, so its watcher can report in (admin prompt)
 #   7. starts the coordinator, the agent and the full-screen monitor at every login, and starts them now
@@ -53,20 +53,12 @@ function Get-Model($repo, $file) {
   New-Item -ItemType File -Force "$W\models\$file.done" | Out-Null
 }
 $solo = 'Qwen3.6-35B-A3B-UD-IQ4_XS.gguf'
-$big = 'Qwen3-Next-80B-A3B-Thinking-UD-IQ3_XXS.gguf'
 if (-not (Test-Path "$W\models\$solo.done")) { Get-Model 'unsloth/Qwen3.6-35B-A3B-GGUF' $solo }
-if (-not (Test-Path "$W\models\$big.done")) {
-  $free = [math]::Floor((Get-PSDrive ($W.Substring(0, 1))).Free / 1GB)
-  if ((Read-Host "Download the big model too (33 GB, needed for big mode; $free GB free)? [y/N]") -match '^[Yy]') {
-    Get-Model 'unsloth/Qwen3-Next-80B-A3B-Thinking-GGUF' $big
-  }
-}
 
 Step "5/8 config and API key"
 $cfg = "$W\config.toml"
 if (-not (Test-Path $cfg)) {
   $t = (Get-Content (Join-Path $src 'config.example.toml') -Raw).Replace('PC_NAME', $PC)
-  if (-not (Test-Path "$W\models\$big.done")) { $t = $t -replace '(?m)^enabled = true', 'enabled = false' }
   [IO.File]::WriteAllText($cfg, $t)   # no byte-order mark
 }
 $key = "$W\data\moltbook.key"

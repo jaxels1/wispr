@@ -30,6 +30,7 @@ import control  # noqa: E402  settings page and buttons
 import models  # noqa: E402  model switcher
 import netcheck  # noqa: E402  the "diagnose network" button
 sys.path.insert(1, os.path.join(HERE, "..", "agent"))
+import llm  # noqa: E402  to try out big mode's model
 import woa  # noqa: E402  the world tab
 
 
@@ -204,7 +205,7 @@ class Runner:
         if pc["state"] != "idle" or not pc.get("lending"):
             return False, f"PC {pc['note']}"
         host = self.cfg["pc"]["host"]
-        for port in b.get("rpc_ports", [50052]):
+        for port in b.get("rpc_ports", [47052]):
             try:
                 socket.create_connection((host, port), timeout=3).close()
             except OSError:
@@ -231,8 +232,8 @@ class Runner:
                "--reasoning-format", "deepseek"]
         if mode == "big":
             host = self.cfg["pc"]["host"]
-            cmd += ["--rpc", ",".join(f"{host}:{p}" for p in m.get("rpc_ports", [50052]))]
-            cmd += ["-ngl", str(m.get("gpu_layers", 22))]
+            cmd += ["--rpc", ",".join(f"{host}:{p}" for p in m.get("rpc_ports", [47052]))]
+            cmd += ["-ngl", str(m.get("gpu_layers", 9))]
             if m.get("tensor_split"):
                 cmd += ["--tensor-split", str(m["tensor_split"])]
         elif engine == "igpu":
@@ -329,14 +330,28 @@ class Runner:
                 self.reload_wanted, running = False, False
             if not (running and self.mode == want):
                 print(time.strftime("%H:%M:%S"), f"loading {want} mode ({why})", flush=True)
-                if want == "big" and not self.start("big"):
-                    self.big_blocked_until = time.time() + 15 * 60
-                    want = "solo"
+                if want == "big":
+                    why = "it didn't start (see the llama log)" if not self.start("big") else self.big_nonsense()
+                    if why:
+                        self.stop()
+                        self.big_blocked_until = time.time() + (6 * 3600 if "nonsense" in why else 15 * 60)
+                        self.hub.publish({"t": "action", "text": f"big mode: {why}; back to the usual model", "at": int(time.time() * 1000)})
+                        want = "solo"
                 if want == "solo" and not self.start_solo_safely():
                     raise RuntimeError("solo model failed to start; see llama.log")
             self.leases += 1
             return {"base_url": f"http://127.0.0.1:{self.cfg['llama'].get('port', 8080)}", "mode": self.mode,
                     "model": self.cfg[self.mode].get("name", self.mode), "pc": self.pc_status().get("state", "off")}
+
+    def big_nonsense(self):
+        """Some graphics drivers make this model print "//////": try it before anyone relies on it. "" if it's fine."""
+        try:
+            said = llm.chat(f"http://127.0.0.1:{self.cfg['llama'].get('port', 8080)}",
+                            [{"role": "user", "content": "The sky is usually blue. " * 60 + "What color is the sky, usually? One word."}],
+                            think=False, max_tokens=60, temperature=0.1, timeout=300)["content"]
+        except llm.LLMError as e:
+            return "it answered nonsense" if "repeating" in str(e) else f"it dropped out ({str(e)[:80]})"
+        return "" if "blue" in said.lower() else "it answered nonsense"
 
     def start_solo_safely(self):
         """Solo; if the model just picked won't start, the one from before (call with the lock held)."""
@@ -667,6 +682,8 @@ def make_handler(cfg, hub, runner, inbox, reader, config_path, dl):
                 if path == "/ui/models":
                     return self._json(200, {"local": models.local(cfg.get("solo", {}).get("model")),
                                             "current": cfg.get("solo", {}).get("name"), "download": dl.status(),
+                                            "big": models.big_offer(cfg.get("big", {})),
+                                            "big_file": os.path.basename(cfg.get("big", {}).get("model", "")),
                                             "pick": models.pick(cfg.get("solo", {}).get("model")),
                                             "switching": runner.reload_wanted})
                 if path == "/ui/engine":
@@ -752,6 +769,9 @@ def make_handler(cfg, hub, runner, inbox, reader, config_path, dl):
                         return self._json(200, {"ok": True})
                     if path == "/ui/models/pick":  # download the suggested model if needed, then switch to it
                         dl.start(models.PICK["repo"], models.PICK["file"], then=dl.use)
+                        return self._json(200, {"ok": True})
+                    if path == "/ui/models/big":
+                        dl.start(models.BIG["repo"], models.BIG["file"])
                         return self._json(200, {"ok": True})
                     if path == "/ui/models/cancel":
                         dl.cancel()
