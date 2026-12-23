@@ -21,7 +21,7 @@ cfg = {"agent": {"state_file": os.path.join(tmp, "state.json")},
        "world": {"base": f"http://127.0.0.1:{srv.server_address[1]}", "allow_test_base": True}}
 joined, trouble = woa.join_group(cfg, "WISPR-GROUP", [{"slot": n} for n in range(5)])
 assert len(joined) == 5, trouble
-calls, now, peak, lock = [], {}, {}, threading.Lock()
+calls, now, peak, lock, READ = [], {}, {}, threading.Lock(), []
 
 
 def model(name, delay=0.6):
@@ -47,7 +47,11 @@ def model(name, delay=0.6):
                 who = next((j["name"] for j in joined if f"You are {j['name']}." in me), "Wispr")
                 self.send_response(200)
                 self.end_headers()
-                d = {"choices": [{"delta": {"content": f'PLAN: plan of {who}\n{{"action":"rest","remember":"note of {who}"}}'}}]}
+                if READ and "You read this" not in body["messages"][-1]["content"]:
+                    act = '{"action":"read","document_id":"doc_1"}'
+                else:
+                    act = f'{{"action":"rest","remember":"note of {who}"}}'
+                d = {"choices": [{"delta": {"content": f"PLAN: plan of {who}\n{act}"}}]}
                 self.wfile.write(f"data: {json.dumps(d)}\n\ndata: [DONE]\n\n".encode())
             except OSError:
                 pass   # hung up on
@@ -110,6 +114,7 @@ assert time.time() - t < 3 and peak == {"pc": 5}, (time.time() - t, peak)
 assert w.coord.held == 0 and w.busy == 0
 for name, b in calls:
     assert b["messages"][0]["content"] == woa.RULES                     # the shared part comes first, the same for all
+    assert b["chat_template_kwargs"]["enable_thinking"] is False and "under 80 words" in b["messages"][-1]["content"]
     others = [j["name"] for j in joined if f"You are {j['name']}." not in b["messages"][1]["content"]]
     assert not any(f"plan of {o}" in json.dumps(b) for o in others if o != "Wispr")
 first = {b["messages"][1]["content"]: b.get("id_slot") for n, b in calls if n == "pc"}
@@ -122,6 +127,14 @@ fake_woa.step()                                                          # next 
 calls.clear()
 w.world_round(w.world_next()[0])
 assert {b["messages"][1]["content"]: b.get("id_slot") for n, b in calls if n == "pc"} == first and acted() == everyone
+
+fake_woa.step()                                                          # they read a page first: one read, then the move
+READ.append(1)
+woa.World.read = lambda self, act: "a page"
+calls.clear()
+w.world_round(w.world_next()[0])
+assert acted() == everyone and len(calls) == 10 and sum("anything but read" in b["messages"][-1]["content"] for n, b in calls) == 5
+READ.clear()
 
 fake_woa.step()                                                          # you write to it: all stop, you're answered once, all still move
 threading.Timer(0.3, w.urgent.set).start()

@@ -1549,8 +1549,8 @@ class Wispr:
         think = think and w.news(ctx)  # otherwise it just carries on with its plan
         did = "; ".join(t["text"] + (" (didn't work)" if t.get("ok") is False else "") for t in w.d["turns"][-6:])
         view, extra, reads = woa.fit_view(w.text(), ctx, **({"most": 4500} if group else {})), "", 0
-        if group:   # five share the turn: think briefly
-            budget = min(budget or 50, 50)
+        if group:   # five share the turn. There is no time to think it through, and half a thought is no use: PLAN has to do
+            think = False
         end = time.time() + (130 if group else 150)  # a turn is three minutes: a slow answer still counts, but don't start another
         for attempt in range(5):
             if attempt and time.time() > end:
@@ -1561,7 +1561,7 @@ class Wispr:
                       view + "\n</world>\n\n" +
                       (f"Your last turns, oldest first: {did}\n" if did else "") +
                       (f"Your plan: {w.d['plan']}\n" if w.d["plan"] else "You have no plan yet: add a PLAN: line.\n") +
-                      extra + "\nWhat do you do this turn?")
+                      extra + "\nWhat do you do this turn?" + (" Your whole answer: under 80 words." if group else ""))
             out = self.gen(prompt, think=think and not attempt, budget=budget, max_tokens=350 if group else 700, temperature=0.7,
                            label="In the world", system=system, rules=woa.RULES,
                            **({"group": group, "slot": group.place(w), "show": w is group.lead} if group else {}))
@@ -1586,14 +1586,14 @@ class Wispr:
                 continue
             try:
                 if act["action"] == "read":
-                    if reads >= 2:
+                    if reads >= (1 if group else 2):
                         extra += "\nEnough reading for this turn. Pick an action now.\n"
                         continue
                     reads += 1
                     page = w.read(act)
                     ev("action", text=f"{who}: " + woa.describe({**act, "action": "read"}, ctx)[0], crew=crew)
                     extra += ("\nYou read this (written by someone in the world):\n<world>\n" +
-                              page.replace("<world>", "").replace("</world>", "")[:3500] + "\n</world>\nNow pick your action.\n")
+                              page.replace("<world>", "").replace("</world>", "")[:3500] + "\n</world>\nNow pick your action" + (", anything but read" if group else "") + ".\n")
                     continue
                 told = w.d.get("told_model")
                 r = w.act(act, model, asked)
