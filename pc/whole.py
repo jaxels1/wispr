@@ -22,6 +22,7 @@ LEND = (4, 5, 6)                       # graphics memory it may use, in GB
 FIXED = 3760                           # MiB of that for everything but the cache of the most used experts
 MOST = 1100                            # MiB of that cache. More is hardly faster, and leaves no room for what you open later
 SPARE = 600                            # MiB to leave free. If it doesn't all fit on the card, reading takes 3 times as long
+SPILLED = 1000                         # MiB of it outside the card: another program pushed it out. Normal is about 300
 NO_LIMIT = str(2**64 - 1)              # lets llama.cpp use its reading memory as extra cache while it writes
 SLOTS = 5                              # answers it writes at the same time
 LINES = 8                              # connections kept open to the ThinkPad
@@ -84,7 +85,7 @@ class Whole:
     def __init__(self, cfg, folder, tie, expand):
         self.cfg, self.folder, self.tie, self.expand = cfg, folder, tie, expand
         self.proc, self.gb, self.ready, self.note, self.retry_at, self.fails = None, None, False, "", 0, 0
-        self.lines = 0
+        self.busy, self.others, self.out_since, self.moved_at = 0, 0, None, -9999   # others: MiB of the card other programs use
         self.lock = threading.Lock()
 
     def model(self):
@@ -100,14 +101,34 @@ class Whole:
 
     def room(self, gb):
         """MiB for the most used experts: what's allowed, or less if other programs already use the card."""
+        return max(300, min(gb * 1024 - FIXED, self.card() - self.others - SPARE - FIXED, MOST))
+
+    def card(self):
+        """MiB on the graphics card. (Its "free" number doesn't count other programs.)"""
         exe = os.path.join(self.expand(self.cfg["llama_dir"]), "llama-server.exe")
         try:
             out = subprocess.run([exe, "--list-devices"], capture_output=True, text=True, timeout=20, stdin=subprocess.DEVNULL,
                                  creationflags=0x08000000 if sys.platform == "win32" else 0)
-            free = int(re.search(re.escape(self.device()) + r":.*?(\d+) MiB free", out.stdout + out.stderr)[1])
+            return int(re.search(re.escape(self.device()) + r":.*\((\d+) MiB,", out.stdout + out.stderr)[1])
         except (OSError, subprocess.TimeoutExpired, TypeError):
-            free = 5300
-        return max(300, min(gb * 1024 - FIXED, free - SPARE - FIXED, MOST))
+            return 8176
+
+    def pushed_out(self, shared):
+        """Another program took the card, and Windows moved part of the model off it. Windows doesn't move it back when that
+        program is done, and it stays several times slower. True when it's time to load it again: there's room for it now,
+        and it's not answering (or it has been this slow for 3 minutes)."""
+        now = time.monotonic()
+        if not self.ready or shared < SPILLED:
+            self.out_since = None
+            return False
+        self.out_since = self.out_since or now
+        slow = now - self.out_since
+        if slow < 30 or (self.busy and slow < 180) or now - self.moved_at < 900:
+            return False
+        if self.card() - self.others - SPARE - FIXED < 300:
+            return False
+        self.moved_at, self.out_since = now, None
+        return True
 
     def device(self):
         return self.cfg["servers"][0].get("device") or "Vulkan0"
@@ -124,8 +145,10 @@ class Whole:
     def pids(self):
         return {self.proc.pid} if self.proc and self.proc.poll() is None else set()
 
-    def want(self, on, gb):
-        """Start, stop or restart it as needed. Returns a few words when it's not ready, or ""."""
+    def want(self, on, gb, shared=0, others=0):
+        """Start, stop or restart it as needed. Returns a few words when it's not ready, or "".
+        shared = MiB of it that isn't on the card; others = MiB of the card that other programs use."""
+        self.others = others
         if self.proc and self.proc.poll() is not None:
             self.fails += 1
             self.retry_at = time.time() + min(30 * 2**self.fails, 1800)
@@ -135,6 +158,9 @@ class Whole:
             self.stop()
         if not on:
             return ""
+        if self.proc and self.pushed_out(shared):
+            print(time.ctime(), f"another program had pushed {NAME} off the graphics card; loading it again", flush=True)
+            self.stop()
         if not self.proc:
             if time.time() < self.retry_at:
                 return self.note or f"{NAME} failed, trying again soon"
@@ -151,10 +177,12 @@ class Whole:
             limit_memory(self.proc, self.cfg.get("model_ram_gb", 3))
             self.gb, self.note = gb, ""
             threading.Thread(target=self.check, args=(self.proc,), daemon=True).start()
+        if self.out_since and time.monotonic() - self.out_since > 30:
+            return "slow, another program took the graphics card"
         return "" if self.ready else f"loading {NAME}"
 
     def stop(self):
-        self.ready = False
+        self.ready, self.out_since = False, None
         p, self.proc = self.proc, None
         if p and p.poll() is None:
             p.kill()
@@ -234,7 +262,13 @@ class Whole:
                     continue
                 inside = socket.create_connection(("127.0.0.1", self.port), timeout=5)
                 s.sendall(b"K")
-                join(s, inside)
+                with self.lock:
+                    self.busy += 1
+                try:
+                    join(s, inside)
+                finally:
+                    with self.lock:
+                        self.busy -= 1
                 return True
             return True
         finally:

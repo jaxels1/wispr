@@ -99,14 +99,16 @@ def processes():
 
 
 def gpu_counters():
-    """(3D utilization % per pid, dedicated GPU memory bytes per pid)."""
+    """(3D utilization % per pid, dedicated GPU memory bytes per pid, shared ones per pid, bytes of the card in use).
+    Some programs report far more than they have, so only the card's own total says how full it is."""
     out = subprocess.run(["typeperf", r"\GPU Engine(*engtype_3D)\Utilization Percentage",
-                          r"\GPU Process Memory(*)\Dedicated Usage", "-sc", "1"],
+                          r"\GPU Process Memory(*)\Dedicated Usage", r"\GPU Process Memory(*)\Shared Usage",
+                          r"\GPU Adapter Memory(*)\Dedicated Usage", "-sc", "1"],
                          capture_output=True, text=True, creationflags=NO_WINDOW, errors="replace").stdout
     rows = [r for r in csv.reader(io.StringIO(out)) if len(r) > 1]
-    util, mem = {}, {}
+    util, mem, shared, used = {}, {}, {}, 0
     if len(rows) < 2:
-        return util, mem
+        return util, mem, shared, used
     head, vals = rows[0], rows[1]
     for name, v in zip(head[1:], vals[1:]):
         try:
@@ -115,13 +117,17 @@ def gpu_counters():
             continue
         pid = name.split("pid_")[1].split("_")[0] if "pid_" in name else None
         if not pid:
+            if "Adapter" in name:
+                used = max(used, x)
             continue
         pid = int(pid)
         if "Utilization" in name:
             util[pid] = util.get(pid, 0) + x
         elif "Dedicated" in name:
             mem[pid] = mem.get(pid, 0) + x
-    return util, mem
+        elif "Shared" in name:
+            shared[pid] = shared.get(pid, 0) + x
+    return util, mem, shared, used
 
 
 # ---------------------------------------------------------------- the rpc-servers
@@ -411,7 +417,7 @@ class App:
         idle = self.idle = idle_seconds()
         procs = processes()
         mine = lender.pids() | self.whole.pids()
-        util, gmem = gpu_counters()
+        util, gmem, shared, used = gpu_counters()
         full, fg = foreground_fullscreen()
         game = next((g for g in cfg["games"] if g in procs), None)
         power = self.full
@@ -426,7 +432,9 @@ class App:
         if ram > cfg.get("ram_limit_gb", 2.5) and not alone:
             lender.stop()  # started again on the next round
             lend, note = False, "restarting its helper"
-        waiting = self.whole.want(alone and lend and not self.quitting, max(LAYERS) if power else cfg["lend_gb"])
+        waiting = self.whole.want(alone and lend and not self.quitting, max(LAYERS) if power else cfg["lend_gb"],
+                                  sum(v for pid, v in shared.items() if pid in mine) / 2**20,
+                                  max(0, used - sum(v for pid, v in gmem.items() if pid in mine)) / 2**20)
         if alone:
             if lender.running():
                 lender.stop()

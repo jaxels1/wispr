@@ -81,6 +81,26 @@ try:
     assert "(big)" in r["content"] and r["reasoning"], r
     for _ in range(8):                            # more turns than there are open lines
         assert "(big)" in llm.chat(a["base_url"], say, think=False)["content"]
+    # another program pushes it off the card: it loads again, but only once there's room, and not in the middle of an answer
+    first = w.pids()
+    w.want(True, 5, 300, 900)
+    assert w.out_since is None                    # a little outside the card is normal
+    for others, busy, since, moves in ((900, 0, 5, False), (5000, 0, 999, False), (900, 1, 60, False), (900, 1, 200, True)):
+        w.busy, w.out_since = busy, time.monotonic() - since
+        said = w.want(True, 5, 2700, others)
+        assert (w.pids() != first) is moves and ("slow" in said) is (since > 30 and not moves), (others, busy, since, said)
+    w.busy = 0
+    wait(lambda: w.ready, "loaded again")
+    first, w.out_since = w.pids(), time.monotonic() - 999
+    w.want(True, 5, 2700, 900)
+    assert w.pids() == first                      # not over and over
+    w.want(True, 5)
+    w.others = 3500
+    assert w.room(6) == 316 and w.room(4) == 316
+    w.others = 900
+    assert w.room(6) == whole.MOST
+    tell()
+    assert "(big)" in llm.chat(a["base_url"], say, think=False)["content"]
     out = []                                      # you talk to it: the running answer is dropped, the next one works
     stop = threading.Event()
     threading.Timer(0.6, stop.set).start()
