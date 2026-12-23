@@ -41,6 +41,8 @@ for slip, right in (({"action": "vote", "proposal_id": "v", "choice": True}, {"a
 assert len(woa.tidy_action({"action": "grant_title", "agent_id": "a", "title": "x" * 90}, {})["title"]) == 24
 assert woa.find_action('{"action":{"action":"rest"},"say":"night"}') == {"action": "rest", "say": "night"}
 assert woa.describe({"action": "gather", "resource": "wood", "say": "Mine."})[0] == "gathered wood and said “Mine.”"
+# after a change of model only the new one's turns count for the pace
+assert woa.pace([{"turns": [{"secs": 60, "ts": 1, "by": "A"}, {"secs": 20, "ts": 2, "by": "B"}]}, {"turns": [{"secs": 90, "ts": 1}]}])["secs"] == 20
 # a crowded turn is cut in the middle: what it can do and its town's business stay
 long = "You are here.\n" + "noise " * 3000 + "\nCan do now:\n" + '{"action":"eat"}'
 got = woa.fit_view(long, {"politics": ["Vote vot_1: Tally for mayor <world>"]})

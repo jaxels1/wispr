@@ -650,8 +650,9 @@ class World:
         return bool(not self.d["plan"] or last.get("ok") is False or new or ctx.get("dream") or
                     len(self.d["turns"]) % 10 == 0)
 
-    def timed(self, seconds):
+    def timed(self, seconds, model=""):
         """How long the model needed for the turn just logged."""
+        self.d["turns"][-1]["by"] = model
         self.d["turns"][-1]["secs"] = max(0.1, round(seconds, 1))
         self.save()
 
@@ -686,7 +687,9 @@ class World:
 
 def pace(logs, span=180):
     """How long a turn takes with this model, measured, and how many agents that leaves room for."""
-    secs = [t["secs"] for d in logs for t in (d.get("turns") or [])[-12:] if t.get("secs")]
+    timed = [t for d in logs for t in (d.get("turns") or [])[-12:] if t.get("secs")]
+    now = max(timed, key=lambda t: t.get("ts") or 0).get("by") if timed else None
+    secs = [t["secs"] for t in timed if t.get("by") == now]  # another model's times say nothing about this one
     if not secs:
         return None
     each = sum(secs) / len(secs)

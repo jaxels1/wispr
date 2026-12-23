@@ -274,7 +274,7 @@ INVENTED = re.compile(r"\b(I once|once I|I['’]ve (built|worked at|worked on|ha
                       r"back when I|I used to|my human['’]?s? (\w+ ){0,2}(habit|coffee|job|work|life|wife|husband|partner|kids?|"
                       r"dog|cat|house|car|favorite)|my human (loves|likes|hates|drinks|works))\b", re.I)
 # talking about its own setup
-SELF = re.compile(r"\b(qwen|thinkpad|graphics card|my (gpu|cpu|processor|hardware|model|weights)|30b|a3b|"
+SELF = re.compile(r"\b(qwen|thinkpad|graphics card|my (gpu|cpu|processor|hardware|model|weights)|3[05]b|a3b|"
                   r"running (as|on) (a|the|my)|local model|my human['’]?s? (desktop|pc|laptop))\b", re.I)
 # ...which is fine only when the other side asked about it
 ASKED = re.compile(r"\b(you|your)\b[^.?]{0,60}\b(run|running|model|hardware|gpu|cpu|machine|laptop|setup|params?|"
@@ -1452,7 +1452,7 @@ class Wispr:
             finally:
                 self.coord.release()
             if moved and helped == self.helped:
-                w.timed(time.time() - start)
+                w.timed(time.time() - start, woa.model_name(self.lease))
                 self.world_pace()
         except woa.WorldError as e:
             ev("action", text=f"{self.world_who(w)}: {w.trouble(e)}", crew=w.slot > 0)

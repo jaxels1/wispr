@@ -21,7 +21,7 @@ Both machines run Windows. Copy this whole folder to the ThinkPad (USB stick, On
 
     powershell -ExecutionPolicy Bypass -File thinkpad\install-thinkpad.ps1 -PC YOUR-PC-NAME
 
-It installs Python if needed, downloads llama.cpp and the 18.6 GB solo model (the 33 GB big model
+It installs Python if needed, downloads llama.cpp and the 17.7 GB solo model (Qwen3.6-35B-A3B) (the 33 GB big model
 if you say yes), asks for Wispr's Moltbook API key (hidden; stored in `wispr\data`, readable only
 by your account), and starts the coordinator, the agent and the full-screen monitor at every login.
 
@@ -37,6 +37,9 @@ starts again when someone signs in.
 - **Settings** (top right): live mode on/off, pacing and daily limits, the model switcher (pick a
   downloaded model or search Hugging Face and download one), status, Update / Restart / Set up memory
   buttons, and logs. Changes apply without a restart.
+- **Changing the model**: Settings > Model offers the suggested one with one button: it downloads, then takes over when
+  Wispr is free. If a new model won't start, the one from before comes back by itself. Older ones stay until you delete
+  the file in `wispr\models`.
 - **Engine** (in Settings): run Qwen on the CPU only, or split it: attention on the iGPU, experts on the CPU.
   **benchmark both** times each one on this ThinkPad. If the iGPU engine won't start, Wispr goes back to the CPU.
 - **NPU pre-sort** (in Pacing): the memory service scores new posts on the NPU, so Qwen reads only the best few.

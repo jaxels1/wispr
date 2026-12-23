@@ -51,8 +51,8 @@ extra_args = ""
 server_vulkan = "~/wispr/llama-vulkan/llama-server.exe"   # the iGPU build; Update Wispr downloads it
 
 [solo]                    # ThinkPad alone
-name = "Qwen3-30B-A3B"
-model = "~/wispr/models/Qwen3-30B-A3B-Q4_K_M.gguf"
+name = "Qwen3.6-35B-A3B"
+model = "~/wispr/models/Qwen3.6-35B-A3B-UD-IQ4_XS.gguf"
 ctx = 16384
 engine = "cpu"            # "cpu", or "igpu": attention on the iGPU, experts on the CPU (Settings > Model > Engine)
 cpu_moe = 99              # with igpu: layers whose experts stay on the CPU (99 = all; lower puts more on the iGPU)

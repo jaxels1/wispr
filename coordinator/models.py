@@ -17,6 +17,9 @@ HF = "https://huggingface.co"
 REPO_RE = re.compile(r"^[A-Za-z0-9][\w.-]{0,95}/[\w.-]{1,95}$")
 FILE_RE = re.compile(r"^[\w.-]+(/[\w.-]+)*\.gguf$")
 SPLIT_RE = re.compile(r"-(\d{5})-of-(\d{5})\.gguf$")
+QUANT_RE = re.compile(r"-(UD-)?(I?Q\d\w*|MXFP4\w*|BF16|F16|F32)$", re.I)
+# what Settings > Model offers with one button: newer and stronger than Qwen3-30B-A3B, and a bit smaller
+PICK = {"name": "Qwen3.6-35B-A3B", "repo": "unsloth/Qwen3.6-35B-A3B-GGUF", "file": "Qwen3.6-35B-A3B-UD-IQ4_XS.gguf", "gb": 17.73}
 RAM_GB = 32
 FITS_GB = 24  # leaves room for Windows, the context and the memory models
 
@@ -29,6 +32,18 @@ def _get(url, timeout=20):
 
 def gb(n):
     return round(n / 1e9, 2)
+
+
+def nice_name(file):
+    """Qwen3.6-35B-A3B-UD-IQ4_XS.gguf -> Qwen3.6-35B-A3B"""
+    return QUANT_RE.sub("", SPLIT_RE.sub("", file).removesuffix(".gguf"))
+
+
+def pick(current_path):
+    """The model to offer, or None if it's the one in use."""
+    if os.path.basename(current_path or "") == PICK["file"]:
+        return None
+    return {**PICK, "have": os.path.exists(os.path.join(MODELS, PICK["file"]))}
 
 
 def local(current_path):
@@ -96,7 +111,8 @@ class Downloader:
     def status(self):
         return dict(self.state)
 
-    def start(self, repo, file):
+    def start(self, repo, file, then=None):
+        """then: called with the file name once it's all here (used to switch to it)."""
         if not REPO_RE.match(repo) or not FILE_RE.match(file) or ".." in file:
             raise ValueError("bad model name")
         with self.lock:
@@ -112,13 +128,15 @@ class Downloader:
                 parts = [SPLIT_RE.sub(f"-{i:05d}-of-{n:05d}.gguf", file) for i in range(1, n + 1)]
             need = listed[file]["gb"] * 1e9
             os.makedirs(MODELS, exist_ok=True)
+            here = [os.path.join(MODELS, os.path.basename(f)) for f in parts]
+            left = need - sum(os.path.getsize(p) for f in here for p in (f, f + ".part") if os.path.exists(p))
             free = shutil.disk_usage(MODELS).free
-            if free < need + 2e9:
-                raise ValueError(f"not enough disk space: needs {gb(need)} GB, {gb(free)} GB free")
+            if left > 0 and free < left + 2e9:
+                raise ValueError(f"not enough disk space: needs {gb(left)} GB and a little room, {gb(free)} GB free")
             self.stop.clear()
             self.state = {"state": "downloading", "repo": repo, "file": os.path.basename(file),
-                          "done": 0, "total": int(need), "started": time.time()}
-            threading.Thread(target=self._run, args=(repo, parts), daemon=True).start()
+                          "done": 0, "total": int(need), "started": time.time(), "switch": bool(then)}
+            threading.Thread(target=self._run, args=(repo, parts, then), daemon=True).start()
 
     def cancel(self):
         self.stop.set()
@@ -126,7 +144,7 @@ class Downloader:
     def _emit(self):
         self.publish({"t": "download", **self.state})
 
-    def _run(self, repo, parts):
+    def _run(self, repo, parts, then=None):
         done_before = 0
         try:
             for f in parts:
@@ -142,6 +160,7 @@ class Downloader:
                 with urllib.request.urlopen(req, timeout=60) as r:
                     if have and r.status != 206:
                         have = 0  # server ignored the range: start over
+                    size = have + int(r.headers.get("Content-Length") or 0)
                     with open(part, "ab" if have else "wb") as out:
                         last = 0
                         while True:
@@ -158,8 +177,12 @@ class Downloader:
                                 el = max(1, time.time() - self.state["started"])
                                 self.state["mbps"] = round(self.state["done"] / el / 1e6, 1)
                                 self._emit()
+                if size and have != size:  # a dropped connection just looks like the end of the file
+                    raise OSError(f"the connection dropped at {gb(have)} of {gb(size)} GB")
                 os.replace(part, dest)
                 done_before += have
+            if then:
+                then(os.path.basename(parts[0]))
             self.state.update(state="done", done=self.state["total"])
         except InterruptedError:
             self.state.update(state="cancelled")

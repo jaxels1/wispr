@@ -31,8 +31,6 @@ def chat(base_url, messages, on_think=None, on_say=None, think=True, max_tokens=
     or inline as <think>...</think> in the content; both are handled.
     """
     msgs = [dict(m) for m in messages]
-    if not think and msgs and msgs[-1]["role"] == "user":
-        msgs[-1]["content"] += " /no_think"
     body = {"messages": msgs, "stream": True, "max_tokens": max_tokens, "temperature": temperature,
             "top_p": 0.9, "chat_template_kwargs": {"enable_thinking": bool(think)},
             "return_progress": True}  # llama-server reports how far it has read a long prompt

@@ -175,6 +175,8 @@ class Runner:
         self.tps = 0
         self.pc = {"state": "off", "note": "not heard from yet", "gpu": 0, "ram": 0, "at": 0}
         self.loading = None
+        self.before = None           # (model, name) from before a switch, until the new one has started once
+        self.on_back = None          # called with (model, name) when a new model won't start and the old one returns
         self.reload_wanted = False   # a new solo model was picked; swap it in when nobody's using the model
         self.engine = None           # what the running solo model uses: "cpu" or "igpu"
         self.igpu_failed = None      # why the iGPU engine didn't start; cleared when you pick it again
@@ -337,7 +339,22 @@ class Runner:
                     "model": self.cfg[self.mode].get("name", self.mode), "pc": self.pc_status().get("state", "off")}
 
     def start_solo_safely(self):
-        """Solo, and if the iGPU engine won't start, the plain CPU engine (call with the lock held)."""
+        """Solo; if the model just picked won't start, the one from before (call with the lock held)."""
+        if self._start_solo_any():
+            self.before = None
+            return True
+        if not self.before:
+            return False
+        bad, (self.cfg["solo"]["model"], self.cfg["solo"]["name"]) = self.cfg["solo"]["name"], self.before
+        self.before = self.igpu_failed = None  # it was the model, not the engine
+        self.hub.publish({"t": "action", "text": f"{bad} didn't start (see the llama log); back to {self.cfg['solo']['name']}",
+                          "at": int(time.time() * 1000)})
+        if self.on_back:
+            self.on_back(self.cfg["solo"]["model"], self.cfg["solo"]["name"])
+        return self._start_solo_any()
+
+    def _start_solo_any(self):
+        """The engine that's picked, and if the iGPU one won't start, the plain CPU."""
         if self.start("solo"):
             return True
         if self.want_engine() == "igpu":
@@ -419,6 +436,7 @@ class Runner:
     def switch(self, path, name):
         """Use another model for solo mode from the next time the model is idle."""
         with self.lock:
+            self.before = self.before or (self.cfg["solo"]["model"], self.cfg["solo"]["name"])
             self.cfg["solo"]["model"], self.cfg["solo"]["name"] = path, name
             self.reload_wanted = True
         print(time.strftime("%H:%M:%S"), f"switching solo model to {name}", flush=True)
@@ -649,6 +667,7 @@ def make_handler(cfg, hub, runner, inbox, reader, config_path, dl):
                 if path == "/ui/models":
                     return self._json(200, {"local": models.local(cfg.get("solo", {}).get("model")),
                                             "current": cfg.get("solo", {}).get("name"), "download": dl.status(),
+                                            "pick": models.pick(cfg.get("solo", {}).get("model")),
                                             "switching": runner.reload_wanted})
                 if path == "/ui/engine":
                     return self._json(200, {"picked": cfg["solo"].get("engine", "cpu"), "running": runner.engine,
@@ -731,6 +750,9 @@ def make_handler(cfg, hub, runner, inbox, reader, config_path, dl):
                     if path == "/ui/models/download":
                         dl.start(str(body.get("repo", "")), str(body.get("file", "")))
                         return self._json(200, {"ok": True})
+                    if path == "/ui/models/pick":  # download the suggested model if needed, then switch to it
+                        dl.start(models.PICK["repo"], models.PICK["file"], then=dl.use)
+                        return self._json(200, {"ok": True})
                     if path == "/ui/models/cancel":
                         dl.cancel()
                         return self._json(200, {"ok": True})
@@ -738,13 +760,7 @@ def make_handler(cfg, hub, runner, inbox, reader, config_path, dl):
                         f = str(body.get("file", ""))
                         if f not in {m["file"] for m in models.local(None)}:
                             raise ValueError("that model isn't downloaded")
-                        rel = "~/wispr/models/" + f
-                        name = models.SPLIT_RE.sub("", f).removesuffix(".gguf")
-                        control.set_solo_model(config_path, rel, name)
-                        runner.switch(rel, name)
-                        hub.publish({"t": "action", "text": f"switching to {name} when it's free",
-                                     "at": int(time.time() * 1000)})
-                        return self._json(200, {"ok": True, "name": name})
+                        return self._json(200, {"ok": True, "name": dl.use(f)})
                 except (ValueError, OSError) as e:
                     return self._json(400, {"error": str(e)[:300]})
                 self._json(404, {"error": "not found"})
@@ -841,6 +857,16 @@ def main():
         threading.Thread(target=lambda: (runner.ensure(), runner.release()), daemon=True).start()
     host, port = c.get("host", "0.0.0.0"), int(c.get("port", 8090))
     dl = models.Downloader(hub.publish)
+    runner.on_back = lambda path, name: control.set_solo_model(args.config, path, name)
+
+    def use_model(file):
+        rel, name = "~/wispr/models/" + file, models.nice_name(file)
+        control.set_solo_model(args.config, rel, name)
+        runner.switch(rel, name)
+        hub.publish({"t": "action", "text": f"switching to {name} when it's free", "at": int(time.time() * 1000)})
+        return name
+
+    dl.use = use_model
     srv = ThreadingHTTPServer((host, port), make_handler(cfg, hub, runner, inbox, reader, os.path.abspath(args.config), dl))
     srv.daemon_threads = True
     print(f"coordinator on http://{host}:{port}", flush=True)

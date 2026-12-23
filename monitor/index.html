@@ -954,6 +954,13 @@ async function loadModels() {
       li.append(right); ul.append(li);
     }
     if (!m.local.length) ul.append(el('li', 'm', 'No models downloaded.'));
+    if (m.pick && m.download.state !== 'downloading') {
+      const li = el('li'); li.append(el('span', 'n', `${m.pick.name}: newer and smarter, suggested`));
+      const right = el('span', 'btns'); right.style.marginTop = '0';
+      const b = el('button', 'main', m.pick.have ? 'Switch to it' : 'Download and switch'); b.type = 'button';
+      b.onclick = async () => { b.disabled = true; try { await send('/ui/models/pick', {}); loadModels(); } catch (e) { msg('hfMsg', e.message, 1); b.disabled = false; } };
+      right.append(el('span', 'm', gbText(m.pick.gb)), b); li.append(right); ul.prepend(li);
+    }
     showDownload(m.download);
   } catch (e) { $('modelNow').textContent = "couldn't list models: " + e.message; }
 }
@@ -968,11 +975,11 @@ function showDownload(d) {
   $('dlBar').style.width = pct.toFixed(1) + '%';
   $('dlCancel').hidden = d.state !== 'downloading';
   $('dlText').textContent = d.state === 'downloading' ? `Downloading ${d.file}: ${pct.toFixed(0)}% of ${gbText(d.total / 1e9)}${d.mbps ? ' · ' + d.mbps + ' MB/s' : ''}`
-    : d.state === 'done' ? `Downloaded ${d.file}. Press Use to switch to it.`
+    : d.state === 'done' ? `Downloaded ${d.file}. ${d.switch ? 'Switching to it as soon as Wispr is free.' : 'Press Use to switch to it.'}`
     : d.state === 'cancelled' ? `Cancelled ${d.file}. Downloading it again resumes where it stopped.`
     : `Download of ${d.file} failed: ${d.error || ''}. Try again to resume.`;
   // refresh the list once per finished download, not on every status update (that made it flash)
-  const key = d.state === 'done' ? d.file + '@' + d.total : '';
+  const key = d.state === 'downloading' ? '' : d.state + '@' + d.file + '@' + (d.started || 0);
   if (key && key !== showDownload.seen && document.body.classList.contains('settings')) { showDownload.seen = key; loadModels(); }
 }
 $('dlCancel').addEventListener('click', () => send('/ui/models/cancel', {}).catch(() => {}));
