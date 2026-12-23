@@ -25,7 +25,10 @@ if (-not (Test-Path $exe)) {
   Expand-Archive -Force $zip $llama
   Remove-Item $zip
 }
-& $exe --help 2>&1 | Out-File -Encoding utf8 (Join-Path $dest 'rpc-server-help.txt')
+# (it prints status lines on stderr, which Windows PowerShell would treat as a fatal error under 'Stop')
+$ErrorActionPreference = 'Continue'
+& $exe --help 2>&1 | ForEach-Object { "$_" } | Out-File -Encoding utf8 (Join-Path $dest 'rpc-server-help.txt')
+$ErrorActionPreference = 'Stop'
 $help = Get-Content (Join-Path $dest 'rpc-server-help.txt') -Raw
 foreach ($flag in '-H', '-p', '-d', '-c') {
   if ($help -notmatch "(?m)^\s*$flag[ ,]") { Write-Warning "rpc-server in this build may not take $flag; check $dest\rpc-server-help.txt and watcher.toml" }
@@ -38,6 +41,9 @@ if (-not (Test-Path $toml)) {
   (Get-Content (Join-Path $here 'watcher.example.toml') -Raw).
     Replace('http://thinkpad.local:8090', "http://${ThinkPad}:8090").
     Replace('~/wispr-pc/llama', ($llama -replace '\\', '/')) | ForEach-Object { [IO.File]::WriteAllText($toml, $_) }
+} else {  # keep your settings, but use the address given now
+  $t = [IO.File]::ReadAllText($toml) -replace '(?m)^coordinator = "[^"]*"', "coordinator = `"http://${ThinkPad}:8090`""
+  [IO.File]::WriteAllText($toml, $t)
 }
 
 # --- 3. firewall: only the ThinkPad may reach the rpc-servers

@@ -42,7 +42,10 @@ if (-not (Test-Path "$W\llama\llama-server.exe")) {
   curl.exe -L --fail -o $zip "https://github.com/ggml-org/llama.cpp/releases/download/$Build/llama-$Build-bin-win-cpu-x64.zip"
   Expand-Archive -Force $zip "$W\llama"; Remove-Item $zip
 }
-if (-not ((& "$W\llama\llama-server.exe" --help 2>&1 | Out-String) -match '--rpc')) {
+$ErrorActionPreference = 'Continue'   # its status lines on stderr aren't errors
+$help = & "$W\llama\llama-server.exe" --help 2>&1 | ForEach-Object { "$_" } | Out-String
+$ErrorActionPreference = 'Stop'
+if (-not ($help -match '--rpc')) {
   Write-Warning "this llama-server has no --rpc option; big mode won't work"
 }
 
