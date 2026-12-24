@@ -9,7 +9,7 @@ import time
 import tomllib
 import urllib.error
 import urllib.request
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 
 if sys.platform != "win32":
     sys.exit("pc: skipped (Windows only)")
@@ -53,6 +53,43 @@ for boot, want in ((w.boot_time(), True), (w.boot_time() - 9000, False), ("junk"
     assert w.App(toml).full is want
 w.App(toml).forget_full()   # what the tray calls when Windows shuts down
 assert not os.path.exists(note) and not w.App(toml).full
+
+
+class Fake(BaseHTTPRequestHandler):   # the router gave the ThinkPad a new address
+    said = {"mode": "solo", "loading": False, "leases": 0, "pc": {}}
+
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(json.dumps(self.said).encode())
+
+    def log_message(self, *a):
+        pass
+
+
+one = ThreadingHTTPServer(("127.0.0.5", 0), Fake)
+threading.Thread(target=one.serve_forever, daemon=True).start()
+old = f"http://127.0.0.9:{one.server_port}"
+assert w.find(old) == "127.0.0.5"
+assert w.find(f"http://thinkpad.local:{one.server_port}") == "" and w.find(f"http://203.0.113.9:{one.server_port}") == ""
+with open(toml, "w") as f:
+    f.write(f'coordinator = "{old}"\nservers = []\n')
+moved = w.App(toml)
+moved.search(True)
+assert moved.search_at > time.monotonic() + 50 and not moved.searching   # not at the first missed answer
+moved.search(False)
+assert moved.search_at is None
+moved.problem = "no answer"
+w.clean, real_clean = (lambda c: {"coordinator": f"http://{c['thinkpad']}:{one.server_port}"}), w.clean
+moved._search(old)
+w.clean = real_clean
+assert moved.cfg["coordinator"] == f"http://127.0.0.5:{one.server_port}" and "127.0.0.5" in open(toml).read()
+Fake.said = {"ok": True}
+assert w.find(old) == ""   # something else on that port
+Fake.said = ["mode"]
+assert w.find(old) == ""
+one.shutdown()
+one.server_close()
 seen, refuse = [], []
 
 

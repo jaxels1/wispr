@@ -23,6 +23,7 @@ FIXED = 3760                           # MiB of that for everything but the cach
 MOST = 1100                            # MiB of that cache. More is hardly faster, and leaves no room for what you open later
 SPARE = 600                            # MiB to leave free. If it doesn't all fit on the card, reading takes 3 times as long
 SPILLED = 1000                         # MiB of it outside the card: another program pushed it out. Normal is about 300
+BLOCKS = str(256 << 20)                # on a crowded card Windows puts a big block in slow memory, but finds room for small ones
 NO_LIMIT = str(2**64 - 1)              # lets llama.cpp use its reading memory as extra cache while it writes
 SLOTS = 5                              # answers it writes at the same time
 LINES = 8                              # connections kept open to the ThinkPad
@@ -86,6 +87,7 @@ class Whole:
         self.cfg, self.folder, self.tie, self.expand = cfg, folder, tie, expand
         self.proc, self.gb, self.ready, self.note, self.retry_at, self.fails = None, None, False, "", 0, 0
         self.busy, self.others, self.out_since, self.moved_at = 0, 0, None, -9999   # others: MiB of the card other programs use
+        self.pause, self.tight = 900, False   # seconds between tries; small blocks
         self.lock = threading.Lock()
 
     def model(self):
@@ -101,7 +103,7 @@ class Whole:
 
     def room(self, gb):
         """MiB for the most used experts: what's allowed, or less if other programs already use the card."""
-        return max(300, min(gb * 1024 - FIXED, self.card() - self.others - SPARE - FIXED, MOST))
+        return max(300, min(gb * 1024 - FIXED, self.card() - self.others - SPARE - FIXED, 700 if self.tight else MOST))
 
     def card(self):
         """MiB on the graphics card. (Its "free" number doesn't count other programs.)"""
@@ -116,17 +118,27 @@ class Whole:
     def pushed_out(self, shared):
         """Another program took the card, and Windows moved part of the model off it. Windows doesn't move it back when that
         program is done, and it stays several times slower. True when it's time to load it again: there's room for it now,
-        and it's not answering (or it has been this slow for 3 minutes)."""
+        and it's not answering (or it has been this slow for 3 minutes). If that didn't help,
+        it's loaded a little smaller and in small blocks right away, and after that it waits longer each time."""
         now = time.monotonic()
         if not self.ready or shared < SPILLED:
             self.out_since = None
+            if self.ready and now - self.moved_at > 900:
+                self.pause = 900   # it stayed on the card
             return False
         self.out_since = self.out_since or now
         slow = now - self.out_since
-        if slow < 30 or (self.busy and slow < 180) or now - self.moved_at < 900:
+        if slow < 30 or (self.busy and slow < 180):
+            return False
+        soon = now - self.moved_at < self.pause
+        if soon and self.tight:
             return False
         if self.card() - self.others - SPARE - FIXED < 300:
             return False
+        if soon:
+            self.tight = True
+        elif now - self.moved_at < 2 * self.pause:
+            self.pause = min(2 * self.pause, 3600)   # pushed out again right after the last time
         self.moved_at, self.out_since = now, None
         return True
 
@@ -157,9 +169,10 @@ class Whole:
         if not on or (self.proc and self.gb != gb):
             self.stop()
         if not on:
+            self.tight = False
             return ""
         if self.proc and self.pushed_out(shared):
-            print(time.ctime(), f"another program had pushed {NAME} off the graphics card; loading it again", flush=True)
+            print(time.ctime(), f"part of {NAME} isn't on the graphics card; loading it again" + (" in small blocks" if self.tight else ""), flush=True)
             self.stop()
         if not self.proc:
             if time.time() < self.retry_at:
@@ -169,7 +182,7 @@ class Whole:
             log = open(path, "wb" if os.path.exists(path) and os.path.getsize(path) > 5_000_000 else "ab")
             log.write(f"\n==== {time.ctime()} {' '.join(cmd)}\n".encode())
             log.flush()
-            env = {**os.environ, **{f"GGML_VK_{k}": NO_LIMIT for k in ("FORCE_MAX_ALLOCATION_SIZE", "FORCE_MAX_BUFFER_SIZE", "SUBALLOCATION_BLOCK_SIZE")}}
+            env = {**os.environ, **{f"GGML_VK_{k}": BLOCKS if self.tight else NO_LIMIT for k in ("FORCE_MAX_ALLOCATION_SIZE", "FORCE_MAX_BUFFER_SIZE", "SUBALLOCATION_BLOCK_SIZE")}}
             self.proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env,
                                          creationflags=0x08000000 | 0x4000 if sys.platform == "win32" else 0)   # no window, low priority
             log.close()

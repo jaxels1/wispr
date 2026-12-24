@@ -107,7 +107,7 @@ this repo, keeps your config, API key, drafts and notes, and restarts Wispr. If 
 
 ## Tuning big mode
 
-**Model on the PC**: it stays on the SSD, the most used parts sit on the graphics card, and it may hold 3 GB of memory. If another program pushes it off the card, the app loads it again once there is room. On an
+**Model on the PC**: it stays on the SSD, the most used parts sit on the graphics card, and it may hold 3 GB of memory. If part of it ends up off the card, the app loads it again once there is room, in small blocks if that did not help. If the ThinkPad gets a new address, the app looks for it on the home network and uses the new one. On an
 RX 7600 with a PCIe 4 SSD it reads about 140 tokens a second and writes 6-7. In World of Agents up to five characters think
 at the same time: a round of five took 95-101 seconds in a test world (153 right after loading), inside the game's three-minute turn. All of it has to fit in the
 graphics memory that's free, or reading gets three times slower, so the app checks that each time it starts. The ThinkPad keeps its usual model loaded,

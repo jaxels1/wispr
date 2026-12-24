@@ -13,18 +13,22 @@ It lives in the tray. Its settings window is a page on 127.0.0.1 only, and chang
 import csv
 import ctypes
 import ctypes.wintypes as wt
+import http.client
 import io
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
 import threading
 import time
 import tomllib
 import urllib.error
+import urllib.parse
 import urllib.request
 import webbrowser
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -198,6 +202,36 @@ def report(url, status):
         return "no answer; is it on, and on the same Wi-Fi?"
 
 
+def find(url):
+    """The router may give the ThinkPad a new address. Look for Wispr on the home network the old one was on.
+    Returns its address, or "" if it isn't there, there's more than one, or this PC is on another network."""
+    u = urllib.parse.urlsplit(url)
+    host, port = u.hostname or "", u.port or 8090
+    if not re.fullmatch(r"\d+\.\d+\.\d+\.\d+", host):
+        return ""
+    net = host.rsplit(".", 1)[0] + "."
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect((host, port))   # sends nothing, only picks the network
+            if not s.getsockname()[0].startswith(net):
+                return ""
+    except OSError:
+        return ""
+
+    def wispr(ip):
+        try:
+            socket.create_connection((ip, port), timeout=1.5).close()
+            with urllib.request.urlopen(f"http://{ip}:{port}/health", timeout=4) as r:
+                d = json.loads(r.read(20000))
+            return isinstance(d, dict) and {"mode", "loading", "leases", "pc"} <= d.keys()
+        except (OSError, ValueError, http.client.HTTPException):
+            return False
+    ips = [f"{net}{i}" for i in range(1, 255)]
+    with ThreadPoolExecutor(64) as pool:
+        found = [ip for ip, yes in zip(ips, pool.map(wispr, ips)) if yes]
+    return found[0] if len(found) == 1 else ""
+
+
 def keep_awake(on):
     ES_CONTINUOUS, ES_SYSTEM_REQUIRED = 0x80000000, 0x00000001
     ctypes.windll.kernel32.SetThreadExecutionState(ES_CONTINUOUS | (ES_SYSTEM_REQUIRED if on else 0))
@@ -313,6 +347,7 @@ class App:
             pass
         self.status = {"state": "busy", "note": "starting", "lending": False, "gpu": 0, "ram": 0}
         self.problem, self.programs, self.idle = None, [], 0   # problem: None = not tried yet, "" = connected
+        self.search_at, self.searching = None, False
 
     @property
     def url(self):
@@ -454,7 +489,30 @@ class App:
         if problem != self.problem:
             print(time.ctime(), "ThinkPad:", problem or "connected", flush=True)
         self.problem = problem
+        self.search(problem.startswith("no answer"))
         return last_heavy
+
+    def search(self, lost):
+        """After a minute without an answer, and then every 5 minutes, see if the ThinkPad has a new address."""
+        now = time.monotonic()
+        if not lost:
+            self.search_at = None
+        elif self.search_at is None:
+            self.search_at = now + 60
+        elif now >= self.search_at and not self.searching:
+            self.search_at, self.searching = now + 300, True
+            threading.Thread(target=self._search, args=(self.cfg["coordinator"],), daemon=True).start()
+
+    def _search(self, old):
+        try:
+            ip = find(old)
+            if ip and self.problem and self.cfg["coordinator"] == old and ip != urllib.parse.urlsplit(old).hostname:
+                self.change({"thinkpad": ip})
+                print(time.ctime(), "ThinkPad: it has a new address, using that", flush=True)
+        except Exception as e:  # noqa: BLE001  a failed search must not stop later ones
+            print(time.ctime(), "couldn't look for the ThinkPad:", repr(e), flush=True)
+        finally:
+            self.searching = False
 
 
 def handler(app):

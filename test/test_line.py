@@ -93,8 +93,20 @@ try:
     wait(lambda: w.ready, "loaded again")
     first, w.out_since = w.pids(), time.monotonic() - 999
     w.want(True, 5, 2700, 900)
-    assert w.pids() == first                      # not over and over
+    assert w.pids() != first and w.tight and w.room(6) == 700   # it didn't stay: a little smaller, right away
+    wait(lambda: w.ready, "loaded smaller")
+    first = w.pids()
+    for ago, pause, moves in ((60, 900, False), (1000, 900, True), (1000, 1800, False), (2000, 1800, True)):   # then not over and over
+        w.pause, w.moved_at, w.out_since = pause, time.monotonic() - ago, time.monotonic() - 999
+        w.want(True, 5, 2700, 900)
+        assert (w.pids() != first) is moves, (ago, pause)
+        assert w.pause == (2 * pause if moves else pause)
+        wait(lambda: w.ready, "loaded again")
+        first = w.pids()
+    w.moved_at = time.monotonic() - 1000
     w.want(True, 5)
+    assert w.pause == 900 and w.tight             # it stayed on the card
+    w.tight = False
     w.others = 3500
     assert w.room(6) == 316 and w.room(4) == 316
     w.others = 900
